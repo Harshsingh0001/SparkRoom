@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseLink — Owner Recovery Console</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #09090d;
+        color: #f4f4f5;
+        min-height: 100vh;
+      }
+      .center-wrap {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        background: #12121a;
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 18px;
+        padding: 28px;
+        width: 100%;
+        max-width: 400px;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      }
+      h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+      .sub { font-size: 13px; color: #a1a1aa; margin-bottom: 20px; }
+      input, select {
+        width: 100%;
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.12);
+        background: #1b1b26;
+        color: #fff;
+        font-size: 13px;
+        outline: none;
+      }
+      input:focus { border-color: #8b5cf6; }
+      button {
+        cursor: pointer;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: opacity 0.15s;
+      }
+      button:hover { opacity: 0.9; }
+      .btn-primary {
+        background: linear-gradient(135deg, #7c3aed, #4f46e5);
+        color: #fff;
+        width: 100%;
+        margin-top: 12px;
+      }
+      .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+      .btn-dl { background: rgba(6,182,212,0.18); color: #67e8f9; text-decoration: none; display: inline-block; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+      .btn-restore { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+      .btn-outline { background: #1b1b26; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.1); }
+      .err { color: #fda4af; font-size: 12px; margin-bottom: 10px; }
+
+      .topbar {
+        background: #12121a;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        padding: 16px 28px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+      .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+      .toolbar {
+        display: grid;
+        grid-template-columns: 1fr 180px auto auto;
+        gap: 10px;
+        margin-bottom: 20px;
+      }
+      .item {
+        background: #12121a;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px;
+        padding: 18px;
+        margin-bottom: 12px;
+      }
+      .item-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 12px;
+        color: #a1a1aa;
+      }
+      .badge {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .badge-exp { background: rgba(245,158,11,0.16); color: #fcd34d; }
+      .badge-del { background: rgba(244,63,94,0.16); color: #fda4af; }
+      .badge-ttl { background: rgba(139,92,246,0.18); color: #c4b5fd; }
+      .msg-text {
+        font-size: 14px;
+        line-height: 1.5;
+        color: #f4f4f5;
+        background: #1b1b26;
+        padding: 12px;
+        border-radius: 10px;
+        margin-bottom: 10px;
+        white-space: pre-wrap;
+      }
+      .att-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 8px;
+      }
+      .att-preview img { max-height: 140px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); }
+      .att-preview video { max-height: 160px; border-radius: 10px; }
+      .empty { text-align: center; padding: 60px 20px; color: #71717a; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <div id="authView" class="center-wrap">
+      <div class="card">
+        <h1>PulseLink Owner Recovery</h1>
+        <p class="sub">Private 10-day archive for deleted &amp; disappearing chats/media.</p>
+        <div id="authErr" class="err" style="display:none"></div>
+        <form id="authForm">
+          <input id="keyInput" type="password" placeholder="Enter ADMIN_RECOVERY_KEY" required />
+          <button type="submit" class="btn-primary">Unlock Recovery Console</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="dashView" style="display:none">
+      <header class="topbar">
+        <div>
+          <h1>Owner Recovery Console</h1>
+          <div style="font-size:12px;color:#a1a1aa">10-Day Retention Archive (Private DB &amp; Media)</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="refreshBtn" class="btn-outline btn-sm">Refresh</button>
+          <button id="lockBtn" class="btn-outline btn-sm">Lock</button>
+        </div>
+      </header>
+
+      <div class="container">
+        <div class="toolbar">
+          <input id="searchInput" type="text" placeholder="Filter by @username, chat name, or message text..." />
+          <select id="typeFilter">
+            <option value="all">All Archived</option>
+            <option value="disappearing">Disappearing Only</option>
+            <option value="deleted">Manually Deleted</option>
+          </select>
+          <button id="exportBtn" class="btn-outline btn-sm">Export JSON</button>
+        </div>
+
+        <div id="listContainer"></div>
+      </div>
+    </div>
+
+    <script>
+      let ownerKey = sessionStorage.getItem('pl_owner_key') || '';
+      let allMessages = [];
+
+      const authView = document.getElementById('authView');
+      const dashView = document.getElementById('dashView');
+      const authErr = document.getElementById('authErr');
+      const listContainer = document.getElementById('listContainer');
+
+      async function loadMessages() {
+        const res = await fetch('/api/admin/recovery/messages', {
+          headers: { 'x-admin-key': ownerKey }
+        });
+        if (!res.ok) throw new Error('Invalid owner key');
+        const json = await res.json();
+        allMessages = json.data?.messages || [];
+        render();
+      }
+
+      function timeLeft(purgeAt) {
+        const ms = new Date(purgeAt).getTime() - Date.now();
+        if (ms <= 0) return 'Purging soon';
+        const days = Math.floor(ms / (1000 * 60 * 60 * 24));
+        const hrs = Math.floor((ms % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        return `${days}d ${hrs}h left`;
+      }
+
+      function getFiltered() {
+        const q = document.getElementById('searchInput').value.trim().toLowerCase();
+        const tf = document.getElementById('typeFilter').value;
+        return allMessages.filter((m) => {
+          if (tf === 'disappearing' && !m.expiresAt) return false;
+          if (tf === 'deleted' && m.expiresAt) return false;
+          if (!q) return true;
+          const hay = [
+            m.chatName,
+            m.sender?.displayName,
+            m.sender?.username,
+            m.text
+          ].join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      function render() {
+        const items = getFiltered();
+        if (items.length === 0) {
+          listContainer.innerHTML = '<div class="empty">No deleted or expired messages in the 10-day archive.</div>';
+          return;
+        }
+        listContainer.innerHTML = items.map((m) => {
+          const isExp = Boolean(m.expiresAt);
+          const attsHtml = (m.attachments || []).map((att) => {
+            const inlineUrl = att.downloadUrl + '&inline=1';
+            let preview = '';
+            if (att.kind === 'image') preview = `<img src="${inlineUrl}" alt="${att.name}" />`;
+            else if (att.kind === 'video') preview = `<video controls src="${inlineUrl}"></video>`;
+            else if (att.kind === 'audio') preview = `<audio controls src="${inlineUrl}"></audio>`;
+            return `
+              <div class="att-row">
+                <div class="att-preview">${preview}</div>
+                <a class="btn-dl" href="${att.downloadUrl}" download="${att.name}">Download ${att.name}</a>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="item">
+              <div class="item-head">
+                <div>
+                  <strong style="color:#fff">${m.sender?.displayName || 'Unknown'}</strong>
+                  (@${m.sender?.username || 'user'}) in <strong style="color:#c4b5fd">${m.chatName}</strong>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <span class="badge ${isExp ? 'badge-exp' : 'badge-del'}">${isExp ? 'Disappeared' : 'Deleted'}</span>
+                  <span class="badge badge-ttl">${timeLeft(m.purgeAt)}</span>
+                  <button class="btn-restore btn-sm" onclick="restoreMsg('${m.messageId}')">Restore</button>
+                </div>
+              </div>
+              ${m.text ? `<div class="msg-text">${m.text.replace(/</g, '&lt;')}</div>` : ''}
+              ${attsHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      window.restoreMsg = async (id) => {
+        const res = await fetch(`/api/admin/recovery/restore/${id}`, {
+          method: 'POST',
+          headers: { 'x-admin-key': ownerKey }
+        });
+        if (res.ok) await loadMessages();
+      };
+
+      document.getElementById('authForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        authErr.style.display = 'none';
+        ownerKey = document.getElementById('keyInput').value.trim();
+        try {
+          await loadMessages();
+          sessionStorage.setItem('pl_owner_key', ownerKey);
+          authView.style.display = 'none';
+          dashView.style.display = 'block';
+        } catch {
+          authErr.textContent = 'Invalid ADMIN_RECOVERY_KEY.';
+          authErr.style.display = 'block';
+        }
+      });
+
+      document.getElementById('refreshBtn').addEventListener('click', loadMessages);
+      document.getElementById('lockBtn').addEventListener('click', () => {
+        sessionStorage.removeItem('pl_owner_key');
+        ownerKey = '';
+        dashView.style.display = 'none';
+        authView.style.display = 'flex';
+      });
+      document.getElementById('searchInput').addEventListener('input', render);
+      document.getElementById('typeFilter').addEventListener('change', render);
+      document.getElementById('exportBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(getFiltered(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `pulselink_recovery_${Date.now()}.json`;
+        a.click();
+      });
+
+      if (ownerKey) {
+        loadMessages().then(() => {
+          authView.style.display = 'none';
+          dashView.style.display = 'block';
+        }).catch(() => sessionStorage.removeItem('pl_owner_key'));
+      }
+    </script>
+  </body>
+</html>

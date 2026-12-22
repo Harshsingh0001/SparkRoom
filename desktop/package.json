@@ -1,0 +1,49 @@
+{
+  "name": "sparkroom-desktop",
+  "version": "1.2.0",
+  "description": "SparkRoom Desktop Chat & Team Workspace",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev:vite": "node init && vite --port 5180",
+    "dev": "node init && concurrently \"npm run dev:vite\" \"wait-on http://localhost:5180 && electron .\"",
+    "build": "node init && vite build",
+    "start": "node init && vite build && electron .",
+    "dist": "vite build && electron-builder --win"
+  },
+  "build": {
+    "appId": "com.sparkroom.desktop",
+    "productName": "SparkRoom Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "dependencies": {
+    "@mediapipe/selfie_segmentation": "^0.1.1675465747",
+    "axios": "^1.7.9",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^6.0.7",
+    "wait-on": "^8.0.2"
+  }
+}
