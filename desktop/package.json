@@ -1,6 +1,7 @@
 {
   "name": "sparkroom-desktop",
   "version": "1.2.0",
+  "author": "SparkRoom",
   "description": "SparkRoom Desktop Chat & Team Workspace",
   "private": true,
   "type": "module",
@@ -24,12 +25,21 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
-    }
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Harshsingh0001",
+        "repo": "SparkRoom"
+      }
+    ]
   },
   "dependencies": {
     "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "axios": "^1.7.9",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

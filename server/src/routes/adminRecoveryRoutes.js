@@ -3,6 +3,8 @@ import path from 'node:path';
 import { Router } from 'express';
 import Message from '../models/Message.js';
 import Chat from '../models/Chat.js';
+import User from '../models/User.js';
+import FriendRequest from '../models/FriendRequest.js';
 
 const router = Router();
 
@@ -29,30 +31,129 @@ router.use(requireOwnerKey);
 router.get('/messages', async (req, res) => {
   try {
     const now = new Date();
-    const items = await Message.find({
-      $or: [{ isDeleted: true }, { expiresAt: { $lte: now } }],
-      purgeAt: { $gt: now },
-    })
-      .populate('sender', 'displayName username email phone')
-      .populate('chatId', 'name isGroup isChannel')
-      .sort({ deletedAt: -1, expiresAt: -1 });
+    const [items, allUsers] = await Promise.all([
+      Message.find({
+        $or: [{ isDeleted: true }, { expiresAt: { $lte: now } }],
+        purgeAt: { $gt: now },
+      })
+        .populate('sender', 'displayName username email phone')
+        .populate({ path: 'replyTo', select: 'text sender', populate: { path: 'sender', select: 'displayName username' } })
+        .populate({
+          path: 'chatId',
+          select: 'name isGroup isChannel isSelfNotes participants',
+          populate: { path: 'participants', select: 'displayName username' },
+        })
+        .sort({ deletedAt: -1, expiresAt: -1 }),
+      User.find().select('displayName username email phone').sort({ displayName: 1 }),
+    ]);
 
-    const formatted = items.map((m) => ({
-      messageId: String(m._id),
-      chatId: m.chatId ? String(m.chatId._id) : null,
-      chatName: m.chatId?.name || 'Direct Chat',
-      sender: m.sender,
-      text: m.text,
-      attachments: (m.attachments || []).map((att, index) => ({
-        ...att.toObject(),
-        downloadUrl: `/api/admin/recovery/download/${m._id}/${index}?key=${encodeURIComponent(process.env.ADMIN_RECOVERY_KEY)}`,
-      })),
-      deletedAt: m.deletedAt,
-      expiresAt: m.expiresAt,
-      purgeAt: m.purgeAt,
-    }));
+    const formatted = items.map((m) => {
+      const c = m.chatId;
+      let chatName = 'Direct Chat';
+      if (c) {
+        if (c.isSelfNotes) {
+          chatName = `My Notes (${m.sender?.displayName || m.sender?.username || 'Personal'})`;
+        } else if (c.isGroup || c.isChannel) {
+          chatName = c.name || 'Group Chat';
+        } else if (Array.isArray(c.participants) && c.participants.length > 0) {
+          chatName = c.participants.map((p) => `${p.displayName} (@${p.username})`).join(' ↔ ');
+        }
+      }
 
-    return res.json({ success: true, count: formatted.length, data: { messages: formatted } });
+      return {
+        messageId: String(m._id),
+        chatId: c ? String(c._id) : null,
+        chatName,
+        isSelfNotes: Boolean(c?.isSelfNotes),
+        participants: (c?.participants || []).map((p) => ({
+          id: String(p._id),
+          displayName: p.displayName,
+          username: p.username,
+        })),
+        sender: m.sender,
+        replyTo: m.replyTo ? { text: m.replyTo.text, sender: m.replyTo.sender } : null,
+        text: m.text,
+        stickerUrl: m.stickerUrl || null,
+        linkPreview: m.linkPreview || null,
+        attachments: (m.attachments || []).map((att, index) => ({
+          ...att.toObject(),
+          downloadUrl: `/api/admin/recovery/download/${m._id}/${index}?key=${encodeURIComponent(process.env.ADMIN_RECOVERY_KEY)}`,
+        })),
+        createdAt: m.createdAt,
+        deletedAt: m.deletedAt,
+        expiresAt: m.expiresAt,
+        purgeAt: m.purgeAt,
+      };
+    });
+
+    return res.json({ success: true, count: formatted.length, data: { messages: formatted, users: allUsers } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/admin/recovery/user/:userId
+// Returns structured per-user data: conversations (chatted with + replies), deleted messages, and friend requests
+router.get('/user/:userId', async (req, res) => {
+  try {
+    const uid = req.params.userId;
+    const [chats, requests] = await Promise.all([
+      Chat.find({ participants: uid })
+        .populate('participants', 'displayName username email phone')
+        .sort({ updatedAt: -1 }),
+      FriendRequest.find({ $or: [{ from: uid }, { to: uid }] })
+        .populate('from', 'displayName username email phone')
+        .populate('to', 'displayName username email phone')
+        .sort({ createdAt: -1 }),
+    ]);
+
+    const chatIds = chats.map((c) => c._id);
+    const msgs = await Message.find({ chatId: { $in: chatIds } })
+      .populate('sender', 'displayName username')
+      .populate({ path: 'replyTo', select: 'text sender', populate: { path: 'sender', select: 'displayName username' } })
+      .sort({ createdAt: -1 })
+      .limit(400);
+
+    const formattedChats = chats.map((c) => {
+      let label = c.name || 'Direct Chat';
+      if (c.isSelfNotes) label = 'My Notes (Personal)';
+      else if (!c.isGroup && !c.isChannel) {
+        const other = (c.participants || []).find((p) => String(p._id) !== String(uid));
+        label = other ? `${other.displayName} (@${other.username})` : 'Direct Chat';
+      }
+      const chatMsgs = msgs
+        .filter((m) => String(m.chatId) === String(c._id))
+        .map((m) => ({
+          messageId: String(m._id),
+          sender: m.sender,
+          replyTo: m.replyTo ? { text: m.replyTo.text, sender: m.replyTo.sender } : null,
+          text: m.text,
+          stickerUrl: m.stickerUrl || null,
+          linkPreview: m.linkPreview || null,
+          isDeleted: m.isDeleted,
+          deletedReason: m.deletedReason,
+          createdAt: m.createdAt,
+          deletedAt: m.deletedAt,
+          expiresAt: m.expiresAt,
+          purgeAt: m.purgeAt,
+          attachments: (m.attachments || []).map((att, index) => ({
+            ...att.toObject(),
+            downloadUrl: `/api/admin/recovery/download/${m._id}/${index}?key=${encodeURIComponent(process.env.ADMIN_RECOVERY_KEY)}`,
+          })),
+        }));
+
+      return {
+        chatId: String(c._id),
+        label,
+        isSelfNotes: Boolean(c.isSelfNotes),
+        isGroup: Boolean(c.isGroup),
+        isChannel: Boolean(c.isChannel),
+        messageCount: chatMsgs.length,
+        messages: chatMsgs,
+      };
+    });
+
+    return res.json({ success: true, data: { chats: formattedChats, requests } });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

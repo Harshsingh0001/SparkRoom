@@ -8,6 +8,16 @@ const TRUTHS = [
   'What is a secret talent nobody here knows about?',
   'What was your most embarrassing text message ever?',
   'If you could swap lives with someone in this chat for a day, who and why?',
+  'What is the weirdest food combination you secretly love?',
+  'Have you ever pretended to be busy just to skip a call or meeting?',
+  'What was your funniest childhood nickname?',
+  'Who in this chat makes you laugh the hardest?',
+  'What is one app on your phone you spend way too much time on?',
+  'Have you ever accidentally sent a screenshot to the person it was about?',
+  'What is the boldest excuse you ever gave for being late?',
+  'If your life was a movie, what would the title be?',
+  'What song do you sing loudly when nobody is listening?',
+  'What is one thing on your bucket list you still want to do this year?',
 ];
 
 const DARES = [
@@ -16,6 +26,16 @@ const DARES = [
   'Send a funny selfie or sticker right now!',
   'Type your next 3 messages using only emojis!',
   'Compliment everyone in this chat in one sentence!',
+  'Take a camera photo with a funny filter and send it as a sticker!',
+  'Record a 5-second dramatic movie trailer voice note!',
+  'Send the 5th photo in your recent gallery or explain what it is!',
+  'Write a 2-line rap about the person above you in the player list!',
+  'Talk in ALL CAPS for the next 3 messages!',
+  'Share your funniest meme or create one in Meme Creator right now!',
+  'Do 10 jumping jacks and send a voice note catching your breath!',
+  'Rate everyone’s vibe in this chat with 1 emoji each!',
+  'Rename your mood status to something ridiculous for 15 minutes!',
+  'Send a tongue-twister voice note without messing up!',
 ];
 
 const CHARADES = [
@@ -39,6 +59,10 @@ const PICTIONARY_WORDS = ['Laptop', 'Rocket', 'Coffee', 'Server', 'Database', 'B
 
 export default function PartyGameCard({ chatId, messageId, partyGame, currentUserId }) {
   const [wordInput, setWordInput] = useState('');
+  const [customChoice, setCustomChoice] = useState('Truth');
+  const [customPrompt, setCustomPrompt] = useState('');
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const [spinning, setSpinning] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [penColor, setPenColor] = useState('#1f281a');
   const [bingoCard] = useState(() => {
@@ -121,9 +145,69 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
         )}
       </div>
 
-      {/* Truth & Dare Body */}
-      {partyGame.kind === 'truth_dare' && (
-        <div className="space-y-2">
+      {/* Truth & Dare Body with Rolling Wheel */}
+      {partyGame.kind === 'truth_dare' && (() => {
+        const wheelList = players.length > 0 ? players : [{ id: '0', name: 'Player' }];
+        const sliceDeg = 360 / wheelList.length;
+        const palette = ['#f1fa9c', '#f25c3b', '#1f281a', '#fde68a', '#fb7185', '#a7f3d0'];
+        const gradStops = wheelList
+          .map((_, idx) => `${palette[idx % palette.length]} ${idx * sliceDeg}deg ${(idx + 1) * sliceDeg}deg`)
+          .join(', ');
+
+        const handleSpinWheel = () => {
+          if (spinning) return;
+          setSpinning(true);
+          const targetIdx = Math.floor(Math.random() * wheelList.length);
+          const targetCenter = targetIdx * sliceDeg + sliceDeg / 2;
+          const extraTurns = 360 * 5;
+          const nextAngle = wheelAngle - (wheelAngle % 360) + extraTurns + (360 - targetCenter);
+          setWheelAngle(nextAngle);
+          setTimeout(() => {
+            const pickTruth = Math.random() < 0.5;
+            const choice = pickTruth ? 'Truth' : 'Dare';
+            const pool = pickTruth ? TRUTHS : DARES;
+            const prompt = pool[Math.floor(Math.random() * pool.length)];
+            act('spin', { targetIdx, choice, prompt });
+            setSpinning(false);
+          }, 2100);
+        };
+
+        return (
+        <div className="space-y-2.5">
+          {/* Rolling Wheel */}
+          <div className="flex flex-col items-center py-1">
+            <div className="text-[#f25c3b] text-xs font-black leading-none mb-0.5">▼</div>
+            <div
+              className="relative w-28 h-28 rounded-full border-[3px] border-[#1f281a] shadow-md flex items-center justify-center overflow-hidden"
+              style={{
+                background: `conic-gradient(${gradStops})`,
+                transform: `rotate(${wheelAngle}deg)`,
+                transition: spinning ? 'transform 2.1s cubic-bezier(0.17, 0.67, 0.12, 0.99)' : 'none',
+              }}
+            >
+              {wheelList.map((p, idx) => {
+                const rot = idx * sliceDeg + sliceDeg / 2;
+                return (
+                  <span
+                    key={p.id}
+                    style={{ transform: `rotate(${rot}deg) translateY(-34px)` }}
+                    className="absolute text-[8.5px] font-extrabold text-[#181b15] bg-white/85 px-1 rounded max-w-[44px] truncate"
+                  >
+                    {p.name.split(' ')[0]}
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleSpinWheel}
+                disabled={spinning}
+                className="relative z-10 w-9 h-9 rounded-full bg-[#1f281a] text-[#f1fa9c] text-[9px] font-black border-2 border-white shadow flex items-center justify-center hover:scale-105"
+              >
+                {spinning ? '...' : 'SPIN'}
+              </button>
+            </div>
+          </div>
+
           <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 text-xs">
             <div className="text-[10px] text-[#6c7065] uppercase font-bold">Current Turn</div>
             <div className="font-bold text-sm mt-0.5">{currentPlayer?.name || 'Spin to start!'}</div>
@@ -134,9 +218,9 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
               </div>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
-            <button onClick={() => act('spin')} className="py-1.5 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold flex items-center justify-center gap-1">
-              <Sparkles className="w-3 h-3" /> Spin
+          <div className="grid grid-cols-4 gap-1.5">
+            <button onClick={handleSpinWheel} disabled={spinning} className="py-1.5 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold flex items-center justify-center gap-1">
+              <Sparkles className="w-3 h-3" /> {spinning ? 'Spinning' : 'Spin'}
             </button>
             <button onClick={() => act('pick_prompt', { choice: 'Truth', prompt: TRUTHS[Math.floor(Math.random() * TRUTHS.length)] })} className="py-1.5 rounded-lg bg-[#f1fa9c] border border-[#1f281a] text-[11px] font-semibold">
               Truth
@@ -144,9 +228,42 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
             <button onClick={() => act('pick_prompt', { choice: 'Dare', prompt: DARES[Math.floor(Math.random() * DARES.length)] })} className="py-1.5 rounded-lg bg-[#f25c3b] text-white text-[11px] font-semibold">
               Dare
             </button>
+            <button onClick={() => act('score', { playerId: currentPlayer?.id || String(currentUserId) })} className="py-1.5 rounded-lg bg-white border border-[#1f281a]/30 text-[11px] font-semibold flex items-center justify-center gap-1">
+              <Trophy className="w-3 h-3 text-[#f25c3b]" /> +1
+            </button>
           </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!customPrompt.trim()) return;
+              act('pick_prompt', { choice: customChoice, prompt: customPrompt.trim() });
+              setCustomPrompt('');
+            }}
+            className="flex items-center gap-1.5 pt-1"
+          >
+            <select
+              value={customChoice}
+              onChange={(e) => setCustomChoice(e.target.value)}
+              className="px-2 py-1.5 rounded-lg bg-[#f4f1ea] border border-[#1f281a]/30 text-[11px] font-bold focus:outline-none"
+            >
+              <option value="Truth">Truth</option>
+              <option value="Dare">Dare</option>
+            </select>
+            <input
+              type="text"
+              value={customPrompt}
+              onChange={(e) => setCustomPrompt(e.target.value)}
+              placeholder={`Write custom ${customChoice.toLowerCase()}...`}
+              className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#f4f1ea] border border-[#1f281a]/30 rounded-lg text-xs focus:outline-none"
+            />
+            <button type="submit" className="px-2.5 py-1.5 rounded-lg bg-[#1f281a] text-[#f1fa9c] text-[11px] font-bold shrink-0">
+              Send
+            </button>
+          </form>
         </div>
-      )}
+        );
+      })()}
 
       {/* Pictionary Live Whiteboard */}
       {partyGame.kind === 'pictionary' && (() => {

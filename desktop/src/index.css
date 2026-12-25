@@ -23,7 +23,10 @@
 
 /* Dynamic Island Spring & Equalizer Animations */
 .island-spring {
-  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
+  transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+              width 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+              max-width 0.42s cubic-bezier(0.32, 0.72, 0, 1),
+              padding 0.35s cubic-bezier(0.32, 0.72, 0, 1),
               box-shadow 0.35s ease,
               background-color 0.3s ease,
               opacity 0.25s ease;
@@ -60,8 +63,8 @@
 
 /* Project-wide Smooth Micro-Animations */
 @keyframes msgSlideUp {
-  0% { opacity: 0; transform: translateY(8px) scale(0.98); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0.4; transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes modalPop {
@@ -70,7 +73,7 @@
 }
 
 .msg-pop {
-  animation: msgSlideUp 0.24s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+  animation: msgSlideUp 0.14s ease-out forwards;
 }
 
 button, a {
@@ -83,4 +86,19 @@ button:active:not(:disabled) {
 
 .fixed.inset-0 > div {
   animation: modalPop 0.26s cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
+}
+
+/* Smooth Search, Emoji, Chat List & Friend Action Micro-Animations */
+input:focus, textarea:focus, select:focus {
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.18s ease;
+}
+
+@keyframes emojiPop {
+  0% { transform: scale(0.75); opacity: 0; }
+  70% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.emoji-pop, button[title*="React"] {
+  animation: emojiPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

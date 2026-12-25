@@ -3,14 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PulseLink — Owner Recovery Console</title>
+    <title>SparkRoom — Owner Recovery Console</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: #09090d;
-        color: #f4f4f5;
-        min-height: 100vh;
+        font-family: 'Segoe UI Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        background: #e9e5dc;
+        color: #181b15;
+        height: 100vh;
+        overflow: hidden;
       }
       .center-wrap {
         min-height: 100vh;
@@ -20,161 +21,460 @@
         padding: 24px;
       }
       .card {
-        background: #12121a;
-        border: 1px solid rgba(255,255,255,0.1);
-        border-radius: 18px;
-        padding: 28px;
+        background: #fdfcf9;
+        border: 2px solid #1f281a;
+        border-radius: 22px;
+        padding: 30px;
         width: 100%;
-        max-width: 400px;
-        box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        max-width: 410px;
+        box-shadow: 0 20px 50px rgba(31,40,26,0.14);
       }
-      h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-      .sub { font-size: 13px; color: #a1a1aa; margin-bottom: 20px; }
+      .brand-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #f1fa9c;
+        border: 1.5px solid #1f281a;
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 14px;
+      }
+      h1 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+      .sub { font-size: 13px; color: #6c7065; margin-bottom: 18px; line-height: 1.45; }
       input, select {
         width: 100%;
-        padding: 10px 14px;
+        padding: 8px 12px;
         border-radius: 10px;
-        border: 1px solid rgba(255,255,255,0.12);
-        background: #1b1b26;
-        color: #fff;
-        font-size: 13px;
+        border: 1.5px solid rgba(31,40,26,0.28);
+        background: #fdfcf9;
+        color: #181b15;
+        font-size: 12.5px;
+        font-weight: 500;
         outline: none;
       }
-      input:focus { border-color: #8b5cf6; }
+      input:focus, select:focus { border-color: #1f281a; background: #fff; }
       button {
         cursor: pointer;
-        border: none;
+        border: 1.5px solid transparent;
         border-radius: 10px;
-        padding: 10px 16px;
-        font-size: 13px;
-        font-weight: 600;
-        transition: opacity 0.15s;
+        padding: 8px 14px;
+        font-size: 12.5px;
+        font-weight: 700;
+        transition: transform 0.14s ease, opacity 0.14s ease, background 0.14s ease;
       }
-      button:hover { opacity: 0.9; }
-      .btn-primary {
-        background: linear-gradient(135deg, #7c3aed, #4f46e5);
-        color: #fff;
-        width: 100%;
-        margin-top: 12px;
-      }
-      .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
-      .btn-dl { background: rgba(6,182,212,0.18); color: #67e8f9; text-decoration: none; display: inline-block; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
-      .btn-restore { background: rgba(16,185,129,0.18); color: #6ee7b7; }
-      .btn-outline { background: #1b1b26; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.1); }
-      .err { color: #fda4af; font-size: 12px; margin-bottom: 10px; }
-
-      .topbar {
-        background: #12121a;
-        border-bottom: 1px solid rgba(255,255,255,0.08);
-        padding: 16px 28px;
-        display: flex;
-        flex-wrap: wrap;
+      button:active { transform: scale(0.97); }
+      .btn-primary { background: #f25c3b; color: #fff; width: 100%; margin-top: 12px; padding: 11px; }
+      .btn-primary:hover { background: #df4c2c; }
+      .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 10px; }
+      .btn-dl {
+        background: #f1fa9c;
+        color: #181b15;
+        border: 1.5px solid #1f281a;
+        text-decoration: none;
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 14px;
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: 9px;
+        font-size: 11.5px;
+        font-weight: 700;
       }
-      .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
-      .toolbar {
-        display: grid;
-        grid-template-columns: 1fr 180px auto auto;
-        gap: 10px;
-        margin-bottom: 20px;
-      }
-      .item {
-        background: #12121a;
-        border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 16px;
-        padding: 18px;
-        margin-bottom: 12px;
-      }
-      .item-head {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 10px;
+      .btn-restore { background: #1f281a; color: #f1fa9c; border-color: #1f281a; }
+      .btn-outline { background: #fdfcf9; color: #181b15; border: 1.5px solid rgba(31,40,26,0.35); }
+      .btn-outline:hover { background: #f1fa9c; border-color: #1f281a; }
+      .err {
+        color: #b91c1c;
+        background: #fee2e2;
+        border: 1px solid #fca5a5;
+        padding: 8px 12px;
+        border-radius: 10px;
         font-size: 12px;
-        color: #a1a1aa;
-      }
-      .badge {
-        padding: 3px 9px;
-        border-radius: 999px;
-        font-size: 11px;
+        margin-bottom: 12px;
         font-weight: 600;
       }
-      .badge-exp { background: rgba(245,158,11,0.16); color: #fcd34d; }
-      .badge-del { background: rgba(244,63,94,0.16); color: #fda4af; }
-      .badge-ttl { background: rgba(139,92,246,0.18); color: #c4b5fd; }
-      .msg-text {
-        font-size: 14px;
-        line-height: 1.5;
-        color: #f4f4f5;
-        background: #1b1b26;
-        padding: 12px;
-        border-radius: 10px;
-        margin-bottom: 10px;
-        white-space: pre-wrap;
-      }
-      .att-row {
+
+      .app-shell {
+        height: 100vh;
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
+        padding: 10px;
+        gap: 8px;
+        max-width: 1440px;
+        margin: 0 auto;
+      }
+      .topbar {
+        background: #fdfcf9;
+        border: 1.5px solid rgba(31,40,26,0.3);
+        border-radius: 16px;
+        padding: 10px 18px;
+        display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 12px;
+        flex-shrink: 0;
+      }
+      .topbar-left { display: flex; align-items: center; gap: 12px; }
+      .logo-box {
+        width: 34px; height: 34px; border-radius: 10px;
+        background: #1f281a; color: #f25c3b;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 900; font-size: 16px;
+      }
+      .kpi-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .kpi-pill {
+        background: #f4f1ea;
+        border: 1px solid rgba(31,40,26,0.2);
+        border-radius: 10px;
+        padding: 5px 11px;
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+      .kpi-pill.lime { background: #f1fa9c; border-color: #1f281a; }
+
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 290px 1fr;
+        gap: 8px;
+      }
+      .sidebar-card, .main-card {
+        background: #fdfcf9;
+        border: 1.5px solid rgba(31,40,26,0.3);
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .side-head {
+        padding: 12px;
+        border-bottom: 1px solid rgba(31,40,26,0.12);
+      }
+      .side-tabs {
+        display: flex;
+        gap: 6px;
         margin-top: 8px;
       }
-      .att-preview img { max-height: 140px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); }
-      .att-preview video { max-height: 160px; border-radius: 10px; }
-      .empty { text-align: center; padding: 60px 20px; color: #71717a; font-size: 14px; }
+      .side-tab {
+        flex: 1;
+        padding: 6px;
+        border-radius: 9px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #f4f1ea;
+        border: 1px solid rgba(31,40,26,0.18);
+        color: #6c7065;
+      }
+      .side-tab.active {
+        background: #f1fa9c;
+        border-color: #1f281a;
+        color: #181b15;
+      }
+      .side-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .nav-item {
+        width: 100%;
+        text-align: left;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: #fff;
+        border: 1px solid rgba(31,40,26,0.16);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .nav-item:hover { background: #f4f1ea; }
+      .nav-item.active {
+        background: #f1fa9c;
+        border: 1.5px solid #1f281a;
+      }
+      .nav-title { font-size: 12.5px; font-weight: 700; color: #181b15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nav-sub { font-size: 10.5px; color: #6c7065; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .count-badge {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #1f281a;
+        color: #f1fa9c;
+        font-size: 10.5px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .main-head {
+        padding: 12px 18px;
+        border-bottom: 1px solid rgba(31,40,26,0.12);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .main-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+      .cat-bar {
+        display: flex;
+        gap: 6px;
+        padding: 10px 18px;
+        background: #f4f1ea;
+        border-bottom: 1px solid rgba(31,40,26,0.12);
+        flex-wrap: wrap;
+      }
+      .cat-pill {
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #fff;
+        border: 1px solid rgba(31,40,26,0.22);
+        color: #6c7065;
+      }
+      .cat-pill.active {
+        background: #f1fa9c;
+        border-color: #1f281a;
+        color: #181b15;
+      }
+
+      .feed {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .msg-card {
+        background: #f4f1ea;
+        border: 1px solid rgba(31,40,26,0.18);
+        border-radius: 14px;
+        padding: 12px 14px;
+      }
+      .msg-card:hover { border-color: #1f281a; }
+      .msg-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 7px;
+      }
+      .msg-meta { font-size: 12px; color: #6c7065; }
+      .msg-meta strong { color: #181b15; }
+      .reply-box {
+        background: #fff;
+        border-left: 3px solid #f25c3b;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 11.5px;
+        color: #6c7065;
+        margin-bottom: 6px;
+      }
+      .msg-body {
+        background: #fdfcf9;
+        border: 1px solid rgba(31,40,26,0.14);
+        border-radius: 10px;
+        padding: 9px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        margin-bottom: 6px;
+      }
+      .att-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+      }
+      .att-thumb {
+        width: 68px;
+        height: 68px;
+        object-fit: cover;
+        border-radius: 10px;
+        border: 1px solid rgba(31,40,26,0.2);
+        background: #fff;
+      }
+      .badge {
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        border: 1px solid rgba(31,40,26,0.2);
+      }
+      .badge-exp { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+      .badge-del { background: #fee2e2; color: #991b1b; border-color: #f87171; }
+      .badge-ok { background: #dcfce7; color: #166534; border-color: #86efac; }
+      .badge-ttl { background: #f1fa9c; color: #181b15; border-color: #1f281a; }
+      .empty { text-align: center; padding: 50px 20px; color: #6c7065; font-size: 13px; }
     </style>
   </head>
   <body>
+    <!-- Owner Auth Gate -->
     <div id="authView" class="center-wrap">
-      <div class="card">
-        <h1>PulseLink Owner Recovery</h1>
-        <p class="sub">Private 10-day archive for deleted &amp; disappearing chats/media.</p>
+      <form id="authForm" class="card">
+        <div class="brand-pill">SparkRoom · Owner Only</div>
+        <h1>Owner Recovery Console</h1>
+        <p class="sub">Private 10-day archive across all SparkRoom users, conversations, replies, friend requests &amp; My Notes. Locked to owner key only.</p>
         <div id="authErr" class="err" style="display:none"></div>
-        <form id="authForm">
-          <input id="keyInput" type="password" placeholder="Enter ADMIN_RECOVERY_KEY" required />
-          <button type="submit" class="btn-primary">Unlock Recovery Console</button>
-        </form>
-      </div>
+        <input id="keyInput" type="password" placeholder="Enter ADMIN_RECOVERY_KEY" required autofocus />
+        <button type="submit" class="btn-primary">Unlock Recovery Console</button>
+      </form>
     </div>
 
+    <!-- 2-Column SparkRoom Recovery Workspace -->
     <div id="dashView" style="display:none">
-      <header class="topbar">
-        <div>
-          <h1>Owner Recovery Console</h1>
-          <div style="font-size:12px;color:#a1a1aa">10-Day Retention Archive (Private DB &amp; Media)</div>
-        </div>
-        <div style="display:flex;gap:8px">
-          <button id="refreshBtn" class="btn-outline btn-sm">Refresh</button>
-          <button id="lockBtn" class="btn-outline btn-sm">Lock</button>
-        </div>
-      </header>
+      <div class="app-shell">
+        <header class="topbar">
+          <div class="topbar-left">
+            <div class="logo-box">⚡</div>
+            <div>
+              <div style="font-size:15px;font-weight:800">SparkRoom · Owner Recovery</div>
+              <div style="font-size:11px;color:#6c7065">Private Archive · Only Accessible to You</div>
+            </div>
+          </div>
 
-      <div class="container">
-        <div class="toolbar">
-          <input id="searchInput" type="text" placeholder="Filter by @username, chat name, or message text..." />
-          <select id="typeFilter">
-            <option value="all">All Archived</option>
-            <option value="disappearing">Disappearing Only</option>
-            <option value="deleted">Manually Deleted</option>
-          </select>
-          <button id="exportBtn" class="btn-outline btn-sm">Export JSON</button>
-        </div>
+          <div class="kpi-row">
+            <span class="kpi-pill lime">Retained: <span id="statTotal">0</span></span>
+            <span class="kpi-pill">Users: <span id="statUsers">0</span></span>
+            <span class="kpi-pill">Media: <span id="statMedia">0</span></span>
+            <button id="refreshBtn" class="btn-outline btn-sm">Refresh</button>
+            <button id="exportBtn" class="btn-outline btn-sm">Export JSON</button>
+            <button id="lockBtn" class="btn-primary btn-sm" style="width:auto;margin:0">Lock</button>
+          </div>
+        </header>
 
-        <div id="listContainer"></div>
+        <div class="workspace">
+          <!-- Left Card: App Users & Chats Selector -->
+          <aside class="sidebar-card">
+            <div class="side-head">
+              <input id="sideSearch" type="text" placeholder="Search users or chats..." />
+              <div class="side-tabs">
+                <button type="button" id="tabUsers" class="side-tab active" onclick="setSideMode('users')">App Users</button>
+                <button type="button" id="tabChats" class="side-tab" onclick="setSideMode('chats')">All Chats</button>
+              </div>
+            </div>
+            <div id="sideList" class="side-list"></div>
+          </aside>
+
+          <!-- Right Card: Organized Category View -->
+          <main class="main-card">
+            <div class="main-head">
+              <div>
+                <div id="activeTitle" style="font-size:15px;font-weight:800">All Archived Messages</div>
+                <div id="activeSub" style="font-size:11.5px;color:#6c7065">Select any user on the left to inspect their chats, replies, requests &amp; My Notes</div>
+              </div>
+              <div class="main-controls">
+                <input id="searchInput" type="text" placeholder="Search text..." style="width:170px" />
+                <select id="dateFilter" style="width:130px">
+                  <option value="all">All 10 Days</option>
+                  <option value="today">Today</option>
+                  <option value="yesterday">Yesterday</option>
+                  <option value="older">Older (2–10d)</option>
+                </select>
+                <select id="typeFilter" style="width:135px">
+                  <option value="all">All Types</option>
+                  <option value="deleted">Deleted</option>
+                  <option value="disappearing">Disappearing</option>
+                  <option value="media">With Media</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Category Tabs (shown when inspecting a specific App User) -->
+            <div id="userCatBar" class="cat-bar" style="display:none">
+              <button class="cat-pill active" id="catChats" onclick="setUserCat('chats')">💬 Chatted With &amp; Replies</button>
+              <button class="cat-pill" id="catDeleted" onclick="setUserCat('deleted')">🗑️ Deleted &amp; Disappeared</button>
+              <button class="cat-pill" id="catRequests" onclick="setUserCat('requests')">🤝 Friend Requests</button>
+              <button class="cat-pill" id="catMedia" onclick="setUserCat('media')">🖼️ Media, GIFs &amp; Links</button>
+            </div>
+
+            <div id="listContainer" class="feed"></div>
+          </main>
+        </div>
       </div>
     </div>
 
     <script>
       let ownerKey = sessionStorage.getItem('pl_owner_key') || '';
       let allMessages = [];
+      let allAppUsers = [];
+      let sideMode = 'users'; // 'users' | 'chats'
+      let selectedChatId = 'all';
+      let selectedUser = null; // { _id, username, displayName }
+      let userDetail = null; // { chats, requests }
+      let userCat = 'chats'; // 'chats' | 'deleted' | 'requests' | 'media'
+      let activeUserSubChatId = null;
 
       const authView = document.getElementById('authView');
       const dashView = document.getElementById('dashView');
       const authErr = document.getElementById('authErr');
       const listContainer = document.getElementById('listContainer');
+      const sideList = document.getElementById('sideList');
+      const userCatBar = document.getElementById('userCatBar');
+
+      window.setSideMode = (mode) => {
+        sideMode = mode;
+        document.getElementById('tabChats').classList.toggle('active', mode === 'chats');
+        document.getElementById('tabUsers').classList.toggle('active', mode === 'users');
+        renderSidebar();
+      };
+
+      window.setUserCat = (cat) => {
+        userCat = cat;
+        ['chats', 'deleted', 'requests', 'media'].forEach((c) => {
+          document.getElementById('cat' + c.charAt(0).toUpperCase() + c.slice(1)).classList.toggle('active', c === cat);
+        });
+        renderFeed();
+      };
+
+      window.selectChat = (cid, title) => {
+        selectedChatId = cid;
+        selectedUser = null;
+        userDetail = null;
+        userCatBar.style.display = 'none';
+        document.getElementById('activeTitle').textContent = title;
+        document.getElementById('activeSub').textContent = cid === 'all' ? 'Showing all retained messages across SparkRoom' : 'Conversation Archive';
+        renderSidebar();
+        renderFeed();
+      };
+
+      window.selectAppUser = async (uid, uname, dname) => {
+        selectedUser = { _id: uid, username: uname, displayName: dname };
+        selectedChatId = 'all';
+        activeUserSubChatId = null;
+        userCat = 'chats';
+        userCatBar.style.display = 'flex';
+        ['chats', 'deleted', 'requests', 'media'].forEach((c) => {
+          document.getElementById('cat' + c.charAt(0).toUpperCase() + c.slice(1)).classList.toggle('active', c === 'chats');
+        });
+        document.getElementById('activeTitle').textContent = `${dname} (@${uname})`;
+        document.getElementById('activeSub').textContent = 'Loading user activity...';
+        renderSidebar();
+
+        const res = await fetch(`/api/admin/recovery/user/${uid}`, {
+          headers: { 'x-admin-key': ownerKey }
+        });
+        const json = await res.json();
+        userDetail = json.data || { chats: [], requests: [] };
+        document.getElementById('activeSub').textContent =
+          `${userDetail.chats.length} conversations · ${userDetail.requests.length} friend requests`;
+        renderFeed();
+      };
+
+      window.openUserSubChat = (cid) => {
+        activeUserSubChatId = cid;
+        renderFeed();
+      };
 
       async function loadMessages() {
         const res = await fetch('/api/admin/recovery/messages', {
@@ -183,74 +483,249 @@
         if (!res.ok) throw new Error('Invalid owner key');
         const json = await res.json();
         allMessages = json.data?.messages || [];
-        render();
+        allAppUsers = json.data?.users || [];
+        document.getElementById('statTotal').textContent = allMessages.length;
+        document.getElementById('statUsers').textContent = allAppUsers.length;
+        document.getElementById('statMedia').textContent = allMessages.filter((m) => hasMediaOrLinks(m)).length;
+        renderSidebar();
+        renderFeed();
+      }
+
+      function renderSidebar() {
+        const q = document.getElementById('sideSearch').value.trim().toLowerCase();
+
+        if (sideMode === 'users') {
+          const users = allAppUsers.filter((u) => !q || u.displayName?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q));
+          sideList.innerHTML = `
+            <button class="nav-item ${!selectedUser && selectedChatId === 'all' ? 'active' : ''}" onclick="selectChat('all', 'All Archived Messages')">
+              <div style="min-width:0"><div class="nav-title">All App Users</div><div class="nav-sub">${allAppUsers.length} registered</div></div>
+              <span class="count-badge">${allMessages.length}</span>
+            </button>
+            ${users.map((u) => {
+              const cnt = allMessages.filter((m) => m.sender?.username === u.username || (m.participants || []).some((p) => p.username === u.username)).length;
+              return `
+                <button class="nav-item ${selectedUser?.username === u.username ? 'active' : ''}" onclick="selectAppUser('${u._id}', '${u.username}', '${(u.displayName || u.username).replace(/'/g, "\\'")}')">
+                  <div style="min-width:0">
+                    <div class="nav-title">${u.displayName || u.username}</div>
+                    <div class="nav-sub">@${u.username}${u.email ? ' · ' + u.email : ''}</div>
+                  </div>
+                  <span class="count-badge">${cnt}</span>
+                </button>
+              `;
+            }).join('')}
+          `;
+        } else {
+          const chatMap = new Map();
+          allMessages.forEach((m) => {
+            if (!m.chatId) return;
+            const prev = chatMap.get(m.chatId) || { id: m.chatId, name: m.chatName || 'Direct Chat', count: 0, isSelfNotes: m.isSelfNotes };
+            prev.count += 1;
+            chatMap.set(m.chatId, prev);
+          });
+          const items = Array.from(chatMap.values()).filter((c) => !q || c.name.toLowerCase().includes(q));
+          sideList.innerHTML = `
+            <button class="nav-item ${!selectedUser && selectedChatId === 'all' ? 'active' : ''}" onclick="selectChat('all', 'All Archived Messages')">
+              <div style="min-width:0"><div class="nav-title">All Chats &amp; Notes</div><div class="nav-sub">Everything retained</div></div>
+              <span class="count-badge">${allMessages.length}</span>
+            </button>
+            ${items.map((c) => `
+              <button class="nav-item ${selectedChatId === c.id ? 'active' : ''}" onclick="selectChat('${c.id}', '${c.name.replace(/'/g, "\\'")}')">
+                <div style="min-width:0">
+                  <div class="nav-title">${c.isSelfNotes ? '📌 ' : ''}${c.name}</div>
+                  <div class="nav-sub">${c.isSelfNotes ? 'Personal Notes' : 'Conversation'}</div>
+                </div>
+                <span class="count-badge">${c.count}</span>
+              </button>
+            `).join('')}
+          `;
+        }
+      }
+
+      function matchDateFilter(dateStr) {
+        const df = document.getElementById('dateFilter').value;
+        if (df === 'all' || !dateStr) return true;
+        const d = new Date(dateStr);
+        const now = new Date();
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const startYesterday = startToday - 86400000;
+        const ts = d.getTime();
+        if (df === 'today') return ts >= startToday;
+        if (df === 'yesterday') return ts >= startYesterday && ts < startToday;
+        if (df === 'older') return ts < startYesterday;
+        return true;
       }
 
       function timeLeft(purgeAt) {
+        if (!purgeAt) return 'Active';
         const ms = new Date(purgeAt).getTime() - Date.now();
-        if (ms <= 0) return 'Purging soon';
-        const days = Math.floor(ms / (1000 * 60 * 60 * 24));
-        const hrs = Math.floor((ms % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        return `${days}d ${hrs}h left`;
+        if (ms <= 0) return 'Purging';
+        const days = Math.floor(ms / 86400000);
+        const hrs = Math.floor((ms % 86400000) / 3600000);
+        return `${days}d ${hrs}h`;
       }
 
-      function getFiltered() {
+      function hasMediaOrLinks(m) {
+        return Boolean(
+          (m.attachments && m.attachments.length > 0) ||
+          m.stickerUrl ||
+          (m.linkPreview && m.linkPreview.url) ||
+          /https?:\/\/\S+/i.test(m.text || '')
+        );
+      }
+
+      function formatMessageText(text) {
+        const escaped = (text || '').replace(/</g, '&lt;');
+        return escaped.replace(/(https?:\/\/[^\s<]+)/gi, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#f25c3b;font-weight:700;text-decoration:underline">$1</a>');
+      }
+
+      function renderMessageCard(m, chatLabelOverride = null) {
+        const isExp = Boolean(m.expiresAt);
+        const attsHtml = (m.attachments || []).map((att) => {
+          const inlineUrl = att.downloadUrl + '&inline=1';
+          let preview = '';
+          if (att.kind === 'image') preview = `<img class="att-thumb" src="${inlineUrl}" alt="${att.name}" onerror="this.style.display='none'" />`;
+          else if (att.kind === 'video') preview = `<video controls style="max-height:130px;border-radius:10px" src="${inlineUrl}"></video>`;
+          else if (att.kind === 'audio') preview = `<audio controls src="${inlineUrl}"></audio>`;
+          return `<div class="att-wrap">${preview}<a class="btn-dl" href="${att.downloadUrl}" download="${att.name}">⬇ ${att.name}</a></div>`;
+        }).join('');
+
+        const stickerHtml = m.stickerUrl
+          ? `<div class="att-wrap"><img class="att-thumb" style="width:96px;height:96px;object-fit:contain" src="${m.stickerUrl}" alt="GIF / Sticker" /><a class="btn-dl" href="${m.stickerUrl}" target="_blank" rel="noopener noreferrer">🎞️ Open GIF / Sticker</a></div>`
+          : '';
+
+        const linkHtml = m.linkPreview?.url
+          ? `<div class="reply-box" style="border-left-color:#1f281a;background:#fff">🔗 <a href="${m.linkPreview.url}" target="_blank" rel="noopener noreferrer" style="color:#f25c3b;font-weight:700">${m.linkPreview.title || m.linkPreview.url}</a></div>`
+          : '';
+
+        const replyHtml = m.replyTo
+          ? `<div class="reply-box">↩ Replying to <strong>${m.replyTo.sender?.displayName || 'Message'}</strong>: ${(m.replyTo.text || 'Attachment').replace(/</g, '&lt;')}</div>`
+          : '';
+
+        const statusBadge = m.isDeleted
+          ? `<span class="badge ${isExp ? 'badge-exp' : 'badge-del'}">${isExp ? 'Disappeared' : 'Deleted'}</span>`
+          : `<span class="badge badge-ok">Sent / Active</span>`;
+
+        return `
+          <div class="msg-card">
+            <div class="msg-top">
+              <div class="msg-meta">
+                <strong>${m.sender?.displayName || 'Unknown'}</strong>
+                <span>in <strong style="color:#f25c3b">${chatLabelOverride || m.chatName || 'Chat'}</strong></span>
+                <span style="margin-left:6px;font-size:11px">${new Date(m.deletedAt || m.createdAt).toLocaleString()}</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                ${statusBadge}
+                ${m.purgeAt ? `<span class="badge badge-ttl">${timeLeft(m.purgeAt)}</span>` : ''}
+                ${m.isDeleted ? `<button class="btn-restore btn-sm" onclick="restoreMsg('${m.messageId}')">Restore</button>` : ''}
+              </div>
+            </div>
+            ${replyHtml}
+            ${m.text ? `<div class="msg-body">${formatMessageText(m.text)}</div>` : ''}
+            ${linkHtml}
+            ${stickerHtml}
+            ${attsHtml}
+          </div>
+        `;
+      }
+
+      function renderFeed() {
         const q = document.getElementById('searchInput').value.trim().toLowerCase();
         const tf = document.getElementById('typeFilter').value;
-        return allMessages.filter((m) => {
-          if (tf === 'disappearing' && !m.expiresAt) return false;
-          if (tf === 'deleted' && m.expiresAt) return false;
-          if (!q) return true;
-          const hay = [
-            m.chatName,
-            m.sender?.displayName,
-            m.sender?.username,
-            m.text
-          ].join(' ').toLowerCase();
-          return hay.includes(q);
-        });
-      }
 
-      function render() {
-        const items = getFiltered();
-        if (items.length === 0) {
-          listContainer.innerHTML = '<div class="empty">No deleted or expired messages in the 10-day archive.</div>';
+        // Per-User Organized Category View
+        if (selectedUser && userDetail) {
+          if (userCat === 'requests') {
+            const reqs = userDetail.requests.filter((r) => matchDateFilter(r.createdAt));
+            if (reqs.length === 0) {
+              listContainer.innerHTML = '<div class="empty">No friend requests found for this user.</div>';
+              return;
+            }
+            listContainer.innerHTML = reqs.map((r) => {
+              const isSent = String(r.from?._id) === String(selectedUser._id);
+              const peer = isSent ? r.to : r.from;
+              return `
+                <div class="msg-card">
+                  <div class="msg-top">
+                    <div class="msg-meta">
+                      <strong>${isSent ? 'Sent Request To' : 'Received Request From'}:</strong>
+                      <strong style="color:#f25c3b">${peer?.displayName || 'User'} (@${peer?.username || 'user'})</strong>
+                    </div>
+                    <span class="badge badge-ttl">${r.status.toUpperCase()} · via ${r.method}</span>
+                  </div>
+                  <div style="font-size:11.5px;color:#6c7065">${new Date(r.createdAt).toLocaleString()}</div>
+                </div>
+              `;
+            }).join('');
+            return;
+          }
+
+          if (userCat === 'chats') {
+            if (!activeUserSubChatId) {
+              if (userDetail.chats.length === 0) {
+                listContainer.innerHTML = '<div class="empty">No conversations found for this user.</div>';
+                return;
+              }
+              listContainer.innerHTML = userDetail.chats.map((c) => `
+                <button class="nav-item" style="padding:14px 16px" onclick="openUserSubChat('${c.chatId}')">
+                  <div>
+                    <div class="nav-title" style="font-size:13.5px">${c.isSelfNotes ? '📌 ' : ''}${c.label}</div>
+                    <div class="nav-sub">${c.isChannel ? 'Channel' : c.isGroup ? 'Group' : c.isSelfNotes ? 'Personal Notes' : 'Direct 1-on-1 Chat'} · Click to open messages &amp; replies</div>
+                  </div>
+                  <span class="count-badge">${c.messageCount} msgs</span>
+                </button>
+              `).join('');
+              return;
+            }
+
+            const subChat = userDetail.chats.find((c) => c.chatId === activeUserSubChatId);
+            const msgs = (subChat?.messages || []).filter((m) => {
+              if (!matchDateFilter(m.deletedAt || m.createdAt)) return false;
+              if (tf === 'disappearing' && !m.expiresAt) return false;
+              if (tf === 'deleted' && !m.isDeleted) return false;
+              if (tf === 'media' && !hasMediaOrLinks(m)) return false;
+              if (!q) return true;
+              return (m.text || '').toLowerCase().includes(q);
+            });
+            listContainer.innerHTML = `
+              <div style="margin-bottom:6px">
+                <button class="btn-outline btn-sm" onclick="openUserSubChat(null)">← Back to ${selectedUser.displayName}'s Conversations</button>
+              </div>
+              ${msgs.length === 0 ? '<div class="empty">No messages in this filter.</div>' : msgs.map((m) => renderMessageCard(m, subChat.label)).join('')}
+            `;
+            return;
+          }
+
+          // 'deleted' or 'media' across this user's chats
+          const flat = userDetail.chats.flatMap((c) => c.messages.map((m) => ({ ...m, chatName: c.label })))
+            .filter((m) => {
+              if (userCat === 'deleted' && !m.isDeleted) return false;
+              if (userCat === 'media' && !hasMediaOrLinks(m)) return false;
+              if (!matchDateFilter(m.deletedAt || m.createdAt)) return false;
+              if (!q) return true;
+              return (m.text || '').toLowerCase().includes(q) || (m.chatName || '').toLowerCase().includes(q);
+            });
+          listContainer.innerHTML = flat.length === 0
+            ? '<div class="empty">No matching items in this category.</div>'
+            : flat.map((m) => renderMessageCard(m)).join('');
           return;
         }
-        listContainer.innerHTML = items.map((m) => {
-          const isExp = Boolean(m.expiresAt);
-          const attsHtml = (m.attachments || []).map((att) => {
-            const inlineUrl = att.downloadUrl + '&inline=1';
-            let preview = '';
-            if (att.kind === 'image') preview = `<img src="${inlineUrl}" alt="${att.name}" />`;
-            else if (att.kind === 'video') preview = `<video controls src="${inlineUrl}"></video>`;
-            else if (att.kind === 'audio') preview = `<audio controls src="${inlineUrl}"></audio>`;
-            return `
-              <div class="att-row">
-                <div class="att-preview">${preview}</div>
-                <a class="btn-dl" href="${att.downloadUrl}" download="${att.name}">Download ${att.name}</a>
-              </div>
-            `;
-          }).join('');
 
-          return `
-            <div class="item">
-              <div class="item-head">
-                <div>
-                  <strong style="color:#fff">${m.sender?.displayName || 'Unknown'}</strong>
-                  (@${m.sender?.username || 'user'}) in <strong style="color:#c4b5fd">${m.chatName}</strong>
-                </div>
-                <div style="display:flex;gap:6px;align-items:center">
-                  <span class="badge ${isExp ? 'badge-exp' : 'badge-del'}">${isExp ? 'Disappeared' : 'Deleted'}</span>
-                  <span class="badge badge-ttl">${timeLeft(m.purgeAt)}</span>
-                  <button class="btn-restore btn-sm" onclick="restoreMsg('${m.messageId}')">Restore</button>
-                </div>
-              </div>
-              ${m.text ? `<div class="msg-text">${m.text.replace(/</g, '&lt;')}</div>` : ''}
-              ${attsHtml}
-            </div>
-          `;
-        }).join('');
+        // Global All Chats / Specific Chat View
+        const items = allMessages.filter((m) => {
+          if (selectedChatId !== 'all' && m.chatId !== selectedChatId) return false;
+          if (!matchDateFilter(m.deletedAt || m.createdAt)) return false;
+          if (tf === 'disappearing' && !m.expiresAt) return false;
+          if (tf === 'deleted' && m.expiresAt) return false;
+          if (tf === 'media' && !hasMediaOrLinks(m)) return false;
+          if (!q) return true;
+          return [m.chatName, m.sender?.displayName, m.sender?.username, m.text].join(' ').toLowerCase().includes(q);
+        });
+
+        if (items.length === 0) {
+          listContainer.innerHTML = '<div class="empty">No retained messages match this selection.</div>';
+          return;
+        }
+        listContainer.innerHTML = items.map((m) => renderMessageCard(m)).join('');
       }
 
       window.restoreMsg = async (id) => {
@@ -258,7 +733,10 @@
           method: 'POST',
           headers: { 'x-admin-key': ownerKey }
         });
-        if (res.ok) await loadMessages();
+        if (res.ok) {
+          await loadMessages();
+          if (selectedUser) await selectAppUser(selectedUser._id, selectedUser.username, selectedUser.displayName);
+        }
       };
 
       document.getElementById('authForm').addEventListener('submit', async (e) => {
@@ -283,13 +761,16 @@
         dashView.style.display = 'none';
         authView.style.display = 'flex';
       });
-      document.getElementById('searchInput').addEventListener('input', render);
-      document.getElementById('typeFilter').addEventListener('change', render);
+      document.getElementById('sideSearch').addEventListener('input', renderSidebar);
+      document.getElementById('searchInput').addEventListener('input', renderFeed);
+      document.getElementById('dateFilter').addEventListener('change', renderFeed);
+      document.getElementById('typeFilter').addEventListener('change', renderFeed);
       document.getElementById('exportBtn').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(getFiltered(), null, 2)], { type: 'application/json' });
+        const data = selectedUser && userDetail ? userDetail : allMessages;
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `pulselink_recovery_${Date.now()}.json`;
+        a.download = `sparkroom_recovery_${Date.now()}.json`;
         a.click();
       });
 

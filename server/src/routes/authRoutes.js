@@ -24,7 +24,7 @@ function generateFriendCode(username) {
 
 function signToken(userId, sessionId) {
   return jwt.sign({ sub: String(userId), sid: String(sessionId) }, process.env.JWT_SECRET, {
-    expiresIn: '7d',
+    expiresIn: '30d',
   });
 }
 

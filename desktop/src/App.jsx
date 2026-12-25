@@ -38,6 +38,7 @@ import ConfettiOverlay from './components/ConfettiOverlay';
 import LocalGalleryModal from './components/LocalGalleryModal';
 import CallsModal from './components/CallsModal';
 import ActivityModal from './components/ActivityModal';
+import MusicRoomModal, { BUILTIN_TRACKS } from './components/MusicRoomModal';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'];
 
@@ -71,10 +72,13 @@ function renderFormattedText(text) {
 }
 
 function renderInlineTokens(text) {
-  const parts = text.split(/(https?:\/\/[^\s]+|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  const parts = text.split(/(https?:\/\/[^\s]+|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|@[a-zA-Z0-9_]+)/g);
   return parts.map((part, idx) => {
     if (/^https?:\/\//.test(part)) {
       return <a key={idx} href={part} target="_blank" rel="noreferrer" className="underline text-[#f25c3b]">{part}</a>;
+    }
+    if (/^@[a-zA-Z0-9_]+$/.test(part)) {
+      return <span key={idx} className="px-1.5 py-0.5 rounded-md bg-[#f1fa9c] text-[#181b15] font-semibold text-[12px] border border-[#1f281a]/15">{part}</span>;
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return <code key={idx} className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-xs">{part.slice(1, -1)}</code>;
@@ -87,8 +91,10 @@ function renderInlineTokens(text) {
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('telechat_token'));
-  const [user, setUser] = useState(null);
-  const [booting, setBooting] = useState(true);
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('telechat_user') || 'null'); } catch { return null; }
+  });
+  const [booting, setBooting] = useState(() => Boolean(localStorage.getItem('telechat_token') && !localStorage.getItem('telechat_user')));
   const [accounts, setAccounts] = useState(() => {
     try { return JSON.parse(localStorage.getItem('pulselink_accounts') || '[]'); } catch { return []; }
   });
@@ -208,6 +214,10 @@ export default function App() {
   const [showComposerEmoji, setShowComposerEmoji] = useState(false);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [scheduleTime, setScheduleTime] = useState('');
+  const [scheduledList, setScheduledList] = useState([]);
+  const [showMusicRoom, setShowMusicRoom] = useState(false);
+  const [musicState, setMusicState] = useState(null);
+  const [updateInfo, setUpdateInfo] = useState(null);
   const [typingMap, setTypingMap] = useState({});
   const [inHuddle, setInHuddle] = useState(false);
 
@@ -221,6 +231,26 @@ export default function App() {
   const [settingsModalTab, setSettingsModalTab] = useState(null);
 
   const socketRef = useRef(null);
+  const messagesCacheRef = useRef((() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('sparkroom_msg_cache') || '{}');
+      return new Map(Object.entries(raw));
+    } catch { return new Map(); }
+  })());
+  const saveCacheToDisk = useCallback(() => {
+    try {
+      const obj = {};
+      Array.from(messagesCacheRef.current.entries()).slice(-15).forEach(([k, v]) => {
+        obj[k] = (v || []).slice(-40);
+      });
+      localStorage.setItem('sparkroom_msg_cache', JSON.stringify(obj));
+    } catch {}
+  }, []);
+  const selectChatInstant = useCallback((cid) => {
+    setActiveChatId(cid);
+    const cached = messagesCacheRef.current.get(cid);
+    setMessages(cached ? [...cached] : []);
+  }, []);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -330,20 +360,50 @@ export default function App() {
     setFriends(friendsRes.data.friends || []);
     setIncomingRequests(reqRes.data.incoming || []);
     setStories(storiesRes.data?.stories || []);
+
+    // Background prefetch top 5 chats so first-time chat switching is instant (0ms)
+    list.slice(0, 5).forEach((c) => {
+      if (!messagesCacheRef.current.has(c._id)) {
+        chatAPI.getMessages(c._id).then((r) => {
+          messagesCacheRef.current.set(c._id, (r.data?.messages || []).filter((m) => !m.isDeleted));
+        }).catch(() => {});
+      }
+    });
   }, [token]);
 
   useEffect(() => {
-    async function init() {
+    let cancelled = false;
+    let retryTimer = null;
+    async function init(attempt = 0) {
       if (!token) { setBooting(false); return; }
       try {
         const res = await authAPI.me();
+        if (cancelled) return;
         setUser(res.data.user);
+        localStorage.setItem('telechat_user', JSON.stringify(res.data.user));
         await loadWorkspaceData();
+        setBooting(false);
       } catch (err) {
-        if (err.response?.status === 401) { localStorage.removeItem('telechat_token'); setToken(null); setUser(null); }
-      } finally { setBooting(false); }
+        if (cancelled) return;
+        if (err.response?.status === 401) {
+          localStorage.removeItem('telechat_token');
+          localStorage.removeItem('telechat_user');
+          setToken(null);
+          setUser(null);
+          setBooting(false);
+        } else if (attempt < 4) {
+          // Server may be waking up from sleep (e.g. Render cold start); retry automatically
+          retryTimer = setTimeout(() => init(attempt + 1), 4000);
+        } else {
+          setBooting(false);
+        }
+      }
     }
     init();
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [token, loadWorkspaceData]);
 
   // Decrypt E2EE messages client-side
@@ -367,24 +427,49 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  const liveRef = useRef({ activeChatId, user, dndEnabled, soundId, loadWorkspaceData });
+  liveRef.current = { activeChatId, user, dndEnabled, soundId, loadWorkspaceData };
+
   useEffect(() => {
-    if (!token || !user) return;
-    const socket = io(BACKEND_URL, { auth: { token } });
+    if (!token) return;
+    const socket = io(BACKEND_URL, { auth: { token }, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('message:new', ({ chatId, message }) => {
-      setChats((prev) => prev.map((c) => (c._id === chatId ? { ...c, lastMessage: message, unreadCount: (c.unreadCount || 0) + (chatId !== activeChatId && String(message.sender?._id) !== String(user.id) ? 1 : 0) } : c)));
-      setMessages((prev) => (chatId === activeChatId && !prev.some((m) => m._id === message._id) ? [...prev, message] : prev));
+      const { activeChatId: curChatId, user: curUser, dndEnabled: dnd, soundId: snd } = liveRef.current;
+      const myId = curUser?.id;
+      setChats((prev) => prev.map((c) => (c._id === chatId ? { ...c, lastMessage: message, unreadCount: (c.unreadCount || 0) + (chatId !== curChatId && String(message.sender?._id) !== String(myId) ? 1 : 0) } : c)));
+      // Keep background chat cache up-to-date in real time
+      if (chatId !== curChatId && messagesCacheRef.current.has(chatId)) {
+        const cached = messagesCacheRef.current.get(chatId) || [];
+        if (!cached.some((m) => m._id === message._id)) {
+          messagesCacheRef.current.set(chatId, [...cached, message]);
+        }
+      }
+      setMessages((prev) => {
+        if (chatId !== curChatId) return prev;
+        if (prev.some((m) => m._id === message._id)) return prev;
+        // Replace matching optimistic bubble if this is our own message arriving via socket first
+        if (String(message.sender?._id) === String(myId)) {
+          const optIdx = prev.findIndex((m) => m._optimistic && (m.text === message.text || m.isEncrypted === message.isEncrypted));
+          if (optIdx !== -1) {
+            const copy = [...prev];
+            copy[optIdx] = message;
+            return copy;
+          }
+        }
+        return [...prev, message];
+      });
 
-      if (!dndEnabled && !user.mutedChats?.includes(chatId) && String(message.sender?._id) !== String(user.id)) {
-        playNotificationSound(soundId);
-        if (document.hidden || chatId !== activeChatId) {
+      if (!dnd && !curUser?.mutedChats?.includes(chatId) && String(message.sender?._id) !== String(myId)) {
+        playNotificationSound(snd);
+        if (document.hidden || chatId !== curChatId) {
           window.electronAPI?.notify?.(message.sender?.displayName || 'New Message', message.isEncrypted ? 'Encrypted message' : message.text || 'Attachment');
         }
       }
-      if (String(message.sender?._id) !== String(user.id)) {
+      if (String(message.sender?._id) !== String(myId)) {
         setActivities((prev) => [{ title: `Message from ${message.sender?.displayName}`, body: message.text || 'Attachment', chatId, at: Date.now() }, ...prev].slice(0, 30));
-        if (chatId !== activeChatId) {
+        if (chatId !== curChatId) {
           setIslandAlert({ sender: message.sender?.displayName || 'Someone', text: message.isEncrypted ? 'Encrypted message' : message.text || 'Sent media', chatId });
         }
       }
@@ -392,41 +477,72 @@ export default function App() {
     });
 
     socket.on('game:updated', ({ chatId, messageId, game }) => {
-      if (chatId === activeChatId) {
+      if (chatId === liveRef.current.activeChatId) {
         setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, game } : m)));
         if (game.winner && game.winner !== 'draw') setShowConfetti(true);
       }
     });
     socket.on('partyGame:updated', ({ chatId, messageId, partyGame }) => {
-      if (chatId === activeChatId) {
+      if (chatId === liveRef.current.activeChatId) {
         setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, partyGame } : m)));
       }
     });
 
-    socket.on('story:new', () => loadWorkspaceData());
+    socket.on('story:new', () => liveRef.current.loadWorkspaceData());
 
-    socket.on('message:updated', ({ chatId, message }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === message._id ? message : m))));
-    socket.on('message:deleted', ({ chatId, messageId, deletedReason = 'manual' }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, isDeleted: true, deletedReason, text: '', attachments: [] } : m))));
-    socket.on('message:reacted', ({ chatId, messageId, reactions }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, reactions } : m))));
-    socket.on('message:saved', ({ chatId, messageId, savedBy }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, savedBy } : m))));
-    socket.on('poll:updated', ({ chatId, messageId, poll }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, poll } : m))));
-    socket.on('thread:new', ({ chatId, parentMessageId }) => chatId === activeChatId && setMessages((prev) => prev.map((m) => (m._id === parentMessageId ? { ...m, threadCount: (m.threadCount || 0) + 1 } : m))));
+    socket.on('message:updated', ({ chatId, message }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === message._id ? message : m))));
+    socket.on('message:deleted', ({ chatId, messageId, deletedReason = 'manual' }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, isDeleted: true, deletedReason, text: '', attachments: [] } : m))));
+    socket.on('message:reacted', ({ chatId, messageId, reactions }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, reactions } : m))));
+    socket.on('message:saved', ({ chatId, messageId, savedBy }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, savedBy } : m))));
+    socket.on('poll:updated', ({ chatId, messageId, poll }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, poll } : m))));
+    socket.on('thread:new', ({ chatId, parentMessageId }) => chatId === liveRef.current.activeChatId && setMessages((prev) => prev.map((m) => (m._id === parentMessageId ? { ...m, threadCount: (m.threadCount || 0) + 1 } : m))));
     socket.on('chat:pinned', ({ chatId, pinnedMessage }) => setChats((prev) => prev.map((c) => (c._id === chatId ? { ...c, pinnedMessage } : c))));
     socket.on('chat:disappearing', ({ chatId, disappearingSeconds }) => setChats((prev) => prev.map((c) => (c._id === chatId ? { ...c, disappearingSeconds } : c))));
-    socket.on('chat:deleted', ({ chatId }) => { setChats((prev) => prev.filter((c) => c._id !== chatId)); if (activeChatId === chatId) setActiveChatId(null); });
+    socket.on('chat:deleted', ({ chatId }) => { setChats((prev) => prev.filter((c) => c._id !== chatId)); if (liveRef.current.activeChatId === chatId) setActiveChatId(null); });
     socket.on('huddle:updated', ({ chatId, huddleParticipants }) => setChats((prev) => prev.map((c) => (c._id === chatId ? { ...c, huddleParticipants } : c))));
     socket.on('typing:update', ({ chatId, username, isTyping }) => setTypingMap((prev) => ({ ...prev, [chatId]: isTyping ? `${username} is typing...` : null })));
     socket.on('call:incoming', ({ fromUserId, fromName, offer, isVideo }) => { setCallMinimized(false); setCallState({ mode: 'incoming', peerId: fromUserId, peerName: fromName, offer, isVideo, autoAccept: false }); });
     socket.on('group-call:incoming', ({ chatId, chatName, fromName, isVideo }) => {
       setGroupCallState((prev) => prev || { chatId, chatName, isVideo, invitedBy: fromName, pendingInvite: true });
     });
-    socket.on('friend:request', () => loadWorkspaceData());
-    socket.on('friend:accepted', () => loadWorkspaceData());
-    socket.on('chat:created', () => loadWorkspaceData());
+    socket.on('friend:request', () => liveRef.current.loadWorkspaceData());
+    socket.on('friend:accepted', () => liveRef.current.loadWorkspaceData());
+    socket.on('chat:created', () => liveRef.current.loadWorkspaceData());
     socket.on('task:updated', () => taskAPI.getTasks().then((r) => setTasks(r.data?.tasks || [])).catch(() => {}));
+    socket.on('mention:ping', ({ chatId, chatName, fromName, text }) => {
+      if (!liveRef.current.dndEnabled) playNotificationSound(liveRef.current.soundId);
+      setIslandAlert({ sender: `@Mention · ${fromName} (${chatName})`, text: text || 'Mentioned you', chatId });
+      window.electronAPI?.notify?.(`${fromName} mentioned you`, text || chatName);
+    });
+    socket.on('channel:music-state', (state) => {
+      setMusicState(state);
+    });
+    socket.on('user:presence', ({ userId, isOnline, lastSeen }) => {
+      setFriends((prev) => prev.map((f) => (String(f.id || f._id) === String(userId) ? { ...f, isOnline, lastSeen } : f)));
+      setChats((prev) =>
+        prev.map((c) => ({
+          ...c,
+          participants: (c.participants || []).map((p) => (String(p._id) === String(userId) ? { ...p, isOnline, lastSeen } : p)),
+        }))
+      );
+    });
+    socket.on('messages:read', ({ chatId, readerId }) => {
+      if (chatId === liveRef.current.activeChatId) {
+        setMessages((prev) =>
+          prev.map((m) => (m.readBy?.includes(readerId) ? m : { ...m, readBy: [...(m.readBy || []), readerId] }))
+        );
+      }
+    });
 
     return () => { socket.disconnect(); socketRef.current = null; };
-  }, [token, user, activeChatId, dndEnabled, soundId, loadWorkspaceData]);
+  }, [token]);
+
+  useEffect(() => {
+    if (activeChatId) {
+      messagesCacheRef.current.set(activeChatId, messages);
+      saveCacheToDisk();
+    }
+  }, [activeChatId, messages, saveCacheToDisk]);
 
   useEffect(() => {
     const prevId = prevChatRef.current;
@@ -438,12 +554,40 @@ export default function App() {
     }
     prevChatRef.current = activeChatId;
     if (!activeChatId) return;
+    let cancelled = false;
     setThreadParent(null);
     setAiNotice('');
     setDraft(localStorage.getItem(`pulselink_draft_${activeChatId}`) || '');
     setChats((prev) => prev.map((c) => (c._id === activeChatId ? { ...c, unreadCount: 0 } : c)));
-    chatAPI.getMessages(activeChatId).then((res) => setMessages(res.data.messages || []));
+
+    // Instant 0ms switch using cached messages (prevents old chat flash/glitch)
+    const cached = messagesCacheRef.current.get(activeChatId);
+    setMessages(cached ? [...cached] : []);
+
+    chatAPI.getMessages(activeChatId).then((res) => {
+      const fresh = (res.data.messages || []).filter((m) => !m.isDeleted);
+      const prevCached = messagesCacheRef.current.get(activeChatId);
+      const same = prevCached &&
+        prevCached.length === fresh.length &&
+        (fresh.length === 0 || (
+          prevCached[prevCached.length - 1]?._id === fresh[fresh.length - 1]?._id &&
+          prevCached[prevCached.length - 1]?.editedAt === fresh[fresh.length - 1]?.editedAt
+        ));
+      messagesCacheRef.current.set(activeChatId, fresh);
+      saveCacheToDisk();
+      if (!cancelled && !same) setMessages(fresh);
+    }).catch(() => {});
+
+    const cur = chats.find((c) => c._id === activeChatId);
+    if (cur?.isChannel) socketRef.current?.emit('channel:music-join', { chatId: activeChatId });
+    if (prevId && prevId !== activeChatId) socketRef.current?.emit('channel:music-leave', { chatId: prevId });
+    return () => { cancelled = true; };
   }, [activeChatId]);
+
+  useEffect(() => {
+    const unsub = window.electronAPI?.onUpdateStatus?.((info) => setUpdateInfo(info));
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, []);
 
   useEffect(() => {
     if (!token || !user) return;
@@ -468,7 +612,9 @@ export default function App() {
     return () => clearInterval(iv);
   }, [events]);
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+  }, [activeChatId, messages.length]);
 
   useEffect(() => {
     const closePopovers = (e) => {
@@ -500,6 +646,7 @@ export default function App() {
 
   const handleAuthenticated = (newToken, newUser) => {
     localStorage.setItem('telechat_token', newToken);
+    localStorage.setItem('telechat_user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
     setAddingAccount(false);
@@ -512,6 +659,7 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('telechat_token');
+    localStorage.removeItem('telechat_user');
     setToken(null);
     setUser(null);
     setChats([]);
@@ -568,13 +716,46 @@ export default function App() {
     }
 
     const atts = [...pendingAttachments];
+    const replyRef = replyTo;
+    const targetChatId = activeChat._id;
     setDraft('');
-    localStorage.removeItem(`pulselink_draft_${activeChat._id}`);
+    localStorage.removeItem(`pulselink_draft_${targetChatId}`);
     setReplyTo(null);
     setPendingAttachments([]);
     setShowComposerEmoji(false);
 
-    await chatAPI.sendMessage(activeChat._id, payloadText, replyTo?._id || null, atts, { isEncrypted, iv });
+    // Instant 0ms Optimistic UI bubble
+    const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticMsg = {
+      _id: tempId,
+      chatId: targetChatId,
+      sender: { _id: user.id, displayName: user.displayName, username: user.username, avatarColor: user.avatarColor },
+      text: rawText,
+      isEncrypted,
+      attachments: atts,
+      replyTo: replyRef ? { _id: replyRef._id, text: replyRef.text, sender: replyRef.sender } : null,
+      createdAt: new Date().toISOString(),
+      deliveredTo: [user.id],
+      readBy: [user.id],
+      _optimistic: true,
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setChats((prev) => prev.map((c) => (c._id === targetChatId ? { ...c, lastMessage: optimisticMsg } : c)));
+
+    try {
+      const res = await chatAPI.sendMessage(targetChatId, payloadText, replyRef?._id || null, atts, { isEncrypted, iv });
+      const savedMsg = res?.data?.message;
+      if (savedMsg) {
+        setMessages((prev) => {
+          const alreadyHasReal = prev.some((m) => m._id === savedMsg._id);
+          if (alreadyHasReal) return prev.filter((m) => m._id !== tempId);
+          return prev.map((m) => (m._id === tempId ? savedMsg : m));
+        });
+      }
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m._id !== tempId));
+      showToast(err.response?.data?.message || 'Failed to send message');
+    }
   };
 
   const handleExportChat = async () => {
@@ -728,6 +909,18 @@ export default function App() {
             nearestTask={nearestTask}
             latestPoll={latestPoll}
             events={events}
+            musicState={musicState}
+            onSyncMusic={(payload) => {
+              if (musicState?.chatId || activeChat?._id) {
+                socketRef.current?.emit('channel:music-sync', { chatId: musicState?.chatId || activeChat._id, ...payload });
+              }
+            }}
+            onLeaveMusic={() => {
+              if (musicState?.chatId) socketRef.current?.emit('channel:music-leave', { chatId: musicState.chatId });
+              setMusicState(null);
+            }}
+            updateInfo={updateInfo}
+            onInstallUpdate={() => window.electronAPI?.installUpdate?.()}
           />
 
           <div className="flex items-center gap-2.5">
@@ -840,7 +1033,7 @@ export default function App() {
           {pinnedList.map((chat) => {
             const meta = getChatMeta(chat);
             return (
-              <button key={chat._id} onClick={() => setActiveChatId(chat._id)} className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition border ${chat._id === activeChatId ? theme.activeChat : 'border-[#1f281a]/25 bg-white hover:bg-black/5'}`}>
+              <button key={chat._id} onClick={() => selectChatInstant(chat._id)} className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition border ${chat._id === activeChatId ? theme.activeChat : 'border-[#1f281a]/25 bg-white hover:bg-black/5'}`}>
                 <div className="relative shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm overflow-hidden" style={{ backgroundColor: meta.color }}>
                   {chat.isSelfNotes ? <Bookmark className="w-4 h-4" /> : meta.avatarUrl ? <img src={resolveMediaUrl(meta.avatarUrl)} alt={meta.title} className="w-full h-full object-cover" /> : chat.isChannel ? <Megaphone className="w-4 h-4" /> : chat.isGroup ? <Users className="w-4 h-4" /> : meta.title[0]?.toUpperCase()}
                   {meta.isOnline && <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />}
@@ -862,7 +1055,7 @@ export default function App() {
           {regularList.map((chat) => {
             const meta = getChatMeta(chat);
             return (
-              <button key={chat._id} onClick={() => setActiveChatId(chat._id)} className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition border ${chat._id === activeChatId ? theme.activeChat : 'border-[#1f281a]/25 bg-white hover:bg-black/5'}`}>
+              <button key={chat._id} onClick={() => selectChatInstant(chat._id)} className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition border ${chat._id === activeChatId ? theme.activeChat : 'border-[#1f281a]/25 bg-white hover:bg-black/5'}`}>
                 <div className="relative shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm overflow-hidden" style={{ backgroundColor: meta.color }}>
                   {chat.isSelfNotes ? <Bookmark className="w-4 h-4" /> : meta.avatarUrl ? <img src={resolveMediaUrl(meta.avatarUrl)} alt={meta.title} className="w-full h-full object-cover" /> : chat.isChannel ? <Megaphone className="w-4 h-4" /> : chat.isGroup ? <Users className="w-4 h-4" /> : meta.title[0]?.toUpperCase()}
                   {meta.isOnline && <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />}
@@ -1052,6 +1245,9 @@ export default function App() {
                   <button type="button" onClick={() => setShowTasksModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><CheckSquare className="w-3 h-3 text-[#1f281a]" /> Tasks</button>
                   <button type="button" onClick={() => setShowEventsModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Calendar className="w-3 h-3 text-emerald-700" /> Events</button>
                   <button type="button" onClick={() => setShowMeetingNotes(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><FileText className="w-3 h-3 text-[#f25c3b]" /> Notes</button>
+                  <button type="button" onClick={() => setShowMusicRoom(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition ${musicState?.isPlaying && musicState?.chatId === activeChat._id ? 'bg-[#f1fa9c] border-[#1f281a] text-[#181b15]' : 'bg-white border-[#1f281a]/30 hover:bg-[#f1fa9c]'}`}>
+                    <Music className="w-3 h-3 text-[#f25c3b]" /> {musicState?.isPlaying && musicState?.chatId === activeChat._id ? 'Live Music' : 'Music Room'}
+                  </button>
                   <button type="button" onClick={() => setShowPollModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><BarChart2 className="w-3 h-3 text-[#f25c3b]" /> Poll</button>
                   <button type="button" onClick={() => setGameModalKind('truth_dare')} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Gamepad2 className="w-3 h-3 text-[#f25c3b]" /> Games</button>
                   <button type="button" onClick={() => setShowMemeModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Laugh className="w-3 h-3 text-[#f25c3b]" /> Meme</button>
@@ -1103,7 +1299,7 @@ export default function App() {
                         }).catch(() => {});
                       }}
                       title={msg.isDeleted ? undefined : 'Click message to Save / Unsave in Chat'}
-                      className={`msg-pop group relative max-w-[72%] rounded-2xl px-3.5 py-2.5 text-sm cursor-pointer transition ${isMine ? theme.myBubble : theme.otherBubble} ${isSavedInChat ? 'border-l-4 border-l-[#f25c3b] ring-1 ring-[#f25c3b]/30' : ''}`}
+                      className={`msg-pop group relative max-w-[72%] rounded-2xl px-3.5 py-2.5 text-sm cursor-pointer transition ${isMine ? theme.myBubble : theme.otherBubble} ${isSavedInChat ? 'border-l-4 border-l-[#f25c3b] ring-1 ring-[#f25c3b]/30' : ''} ${(openMsgMenuId === msg._id || reactPickerMsgId === msg._id) ? 'z-40' : ''}`}
                     >
                       {activeChat.isGroup && !isMine && <div className={`text-[11px] font-semibold ${theme.accentText} mb-0.5`}>{msg.sender?.displayName}</div>}
 
@@ -1433,11 +1629,104 @@ export default function App() {
                 )}
 
                 {showSchedulePicker && (
-                  <div className={`absolute bottom-16 right-16 p-3 rounded-2xl ${theme.panelBg} border ${theme.border} shadow-xl flex items-center gap-2 z-20`}>
-                    <input type="datetime-local" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} className={`px-2 py-1 rounded-lg text-xs ${theme.inputBg}`} />
-                    <button type="button" onClick={async () => { if (draft.trim() && scheduleTime) { await chatAPI.scheduleMessage(activeChat._id, draft.trim(), scheduleTime); setDraft(''); setShowSchedulePicker(false); setAiNotice('Message scheduled!'); } }} className="px-3 py-1 bg-[#f25c3b] text-white rounded-lg text-xs font-semibold">Schedule</button>
+                  <div className={`absolute bottom-16 right-12 w-72 p-3.5 rounded-2xl ${theme.panelBg} border-[1.5px] border-[#1f281a] shadow-2xl space-y-2.5 z-30 text-xs`}>
+                    <div className="flex items-center justify-between font-bold">
+                      <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#f25c3b]" /> Send Later</span>
+                      <button type="button" onClick={() => setShowSchedulePicker(false)}><X className="w-3.5 h-3.5" /></button>
+                    </div>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {[
+                        { label: '+15m', mins: 15 },
+                        { label: '+1h', mins: 60 },
+                        { label: '+3h', mins: 180 },
+                      ].map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => {
+                            const dt = new Date(Date.now() + p.mins * 60000);
+                            const local = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                            setScheduleTime(local);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-[#f4f1ea] hover:bg-[#f1fa9c] border border-[#1f281a]/15 font-semibold"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input type="datetime-local" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} className={`flex-1 px-2 py-1.5 rounded-lg text-xs border border-[#1f281a]/20 ${theme.inputBg}`} />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!draft.trim()) return showToast('Type a message first');
+                          if (!scheduleTime) return showToast('Pick date & time');
+                          await chatAPI.scheduleMessage(activeChat._id, draft.trim(), scheduleTime);
+                          setDraft('');
+                          const r = await chatAPI.getScheduled(activeChat._id);
+                          setScheduledList(r.data?.scheduled || []);
+                          triggerIslandEvent('task', 'Message Scheduled');
+                        }}
+                        className="px-3 py-1.5 bg-[#f25c3b] text-white rounded-lg text-xs font-semibold"
+                      >
+                        Schedule
+                      </button>
+                    </div>
+                    {scheduledList.length > 0 && (
+                      <div className="pt-2 border-t border-[#1f281a]/10 space-y-1 max-h-28 overflow-y-auto">
+                        <div className="text-[10px] font-bold uppercase text-[#6c7065]">Pending ({scheduledList.length})</div>
+                        {scheduledList.map((s) => (
+                          <div key={s._id} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#f4f1ea]">
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">{s.text}</div>
+                              <div className="text-[10px] text-[#6c7065]">{new Date(s.sendAt).toLocaleString()}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await chatAPI.deleteScheduled(activeChat._id, s._id);
+                                setScheduledList((prev) => prev.filter((x) => x._id !== s._id));
+                              }}
+                              className="text-rose-600 hover:bg-rose-100 p-1 rounded"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
+
+                {(() => {
+                  const mMatch = draft.match(/(?:^|\s)@([a-zA-Z0-9_]*)$/);
+                  if (!mMatch || activeChat.isSelfNotes) return null;
+                  const mq = mMatch[1].toLowerCase();
+                  const candidates = [
+                    ...(activeChat.isGroup || activeChat.isChannel ? [{ _id: 'all', username: 'all', displayName: 'Everyone in chat' }] : []),
+                    ...(activeChat.participants || []).filter((p) => String(p._id) !== String(user.id)),
+                  ].filter((p) => !mq || p.username?.toLowerCase().includes(mq) || p.displayName?.toLowerCase().includes(mq));
+                  if (candidates.length === 0) return null;
+                  return (
+                    <div className={`absolute bottom-16 left-20 w-64 rounded-2xl ${theme.panelBg} border-[1.5px] border-[#1f281a] shadow-2xl p-1.5 z-30 max-h-48 overflow-y-auto space-y-0.5`}>
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6c7065]">Mention Member</div>
+                      {candidates.slice(0, 6).map((c) => (
+                        <button
+                          key={c._id}
+                          type="button"
+                          onClick={() => {
+                            setDraft((prev) => prev.replace(/@([a-zA-Z0-9_]*)$/, `@${c.username} `));
+                            composerInputRef.current?.focus();
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left flex items-center justify-between text-xs"
+                        >
+                          <span className="font-semibold truncate">{c.displayName}</span>
+                          <span className="text-[11px] text-[#6c7065]">@{c.username}</span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 <input ref={fileInputRef} type="file" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setUploading(true); try { const r = await uploadWithProgress(f); setPendingAttachments((p) => [...p, r.data.attachment]); } finally { setUploading(false); } } e.target.value = ''; }} />
 
@@ -1473,6 +1762,21 @@ export default function App() {
                   <button type="button" onClick={() => setShowComposerEmoji(!showComposerEmoji)} className={`${theme.textSecondary} hover:opacity-80`} title="Emojis & GIFs"><Smile className="w-[18px] h-[18px]" /></button>
                 </div>
                 <button type="button" onClick={async () => { if (recording) { mediaRecorderRef.current?.stop(); setRecording(false); } else { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); const rec = new MediaRecorder(s); audioChunksRef.current = []; rec.ondataavailable = (ev) => ev.data.size && audioChunksRef.current.push(ev.data); rec.onstop = () => { s.getTracks().forEach((t) => t.stop()); const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' }); const f = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' }); setRecordedAudio({ file: f, url: URL.createObjectURL(blob) }); }; mediaRecorderRef.current = rec; rec.start(); setRecording(true); } }} className={`p-2.5 rounded-xl transition ${recording ? 'bg-rose-600 text-white animate-pulse' : `${theme.textSecondary} hover:bg-black/5`}`} title={recording ? 'Stop Recording' : 'Record Voice Note'}>{recording ? <Square className="w-5 h-5" /> : <Mic className="w-5 h-5" />}</button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !showSchedulePicker;
+                    setShowSchedulePicker(next);
+                    if (next) {
+                      const r = await chatAPI.getScheduled(activeChat._id).catch(() => ({ data: { scheduled: [] } }));
+                      setScheduledList(r.data?.scheduled || []);
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl transition ${showSchedulePicker ? 'bg-[#f1fa9c] text-[#181b15]' : `${theme.textSecondary} hover:bg-black/5`}`}
+                  title="Schedule Message (Send Later)"
+                >
+                  <Clock className="w-5 h-5" />
+                </button>
                 <button type="submit" className={`p-2.5 ${theme.accentBg} text-white rounded-xl transition`}><Send className="w-5 h-5" /></button>
               </form>
             )}
@@ -1766,6 +2070,19 @@ export default function App() {
         />
       )}
       {gameModalKind && <GamesModal user={user} chats={chats} friends={friends} initialGame={gameModalKind} onRefreshData={loadWorkspaceData} onLaunched={(cid) => { setActiveChatId(cid); setActiveNav('messages'); }} onClose={() => setGameModalKind(null)} />}
+      {showMusicRoom && activeChat && (
+        <MusicRoomModal
+          chatName={activeMeta.title}
+          musicState={musicState?.chatId === activeChat._id ? musicState : null}
+          onSyncMusic={(payload) => socketRef.current?.emit('channel:music-sync', { chatId: activeChat._id, ...payload })}
+          onLeaveMusic={() => {
+            socketRef.current?.emit('channel:music-leave', { chatId: activeChat._id });
+            setMusicState(null);
+            setShowMusicRoom(false);
+          }}
+          onClose={() => setShowMusicRoom(false)}
+        />
+      )}
       {settingsModalTab && <SettingsModal initialTab={settingsModalTab} user={user} themeId={themeId} onChangeTheme={(id) => { setThemeId(id); localStorage.setItem('pulselink_theme_v3', id); }} wallpaperId={wallpaperId} onChangeWallpaper={(w) => { setWallpaperId(w); localStorage.setItem('pulselink_wallpaper', w); }} customWallpaper={customWallpaper} onChangeCustomWallpaper={(url) => { setCustomWallpaper(url); localStorage.setItem('pulselink_custom_wallpaper', url || ''); if (url) { setWallpaperId('custom'); localStorage.setItem('pulselink_wallpaper', 'custom'); } else { setWallpaperId('clean'); localStorage.setItem('pulselink_wallpaper', 'clean'); } }} fontId={fontId} onChangeFont={(f) => { setFontId(f); localStorage.setItem('pulselink_font', f); }} savedPin={savedPin} onSavePin={(p) => { setSavedPin(p); localStorage.setItem('pulselink_pin', p); }} soundId={soundId} onChangeSound={(s) => { setSoundId(s); localStorage.setItem('pulselink_sound', s); }} dndEnabled={dndEnabled} onToggleDnd={() => { const n = !dndEnabled; setDndEnabled(n); localStorage.setItem('pulselink_dnd', String(n)); }} accounts={accounts} onSwitchAccount={(acc) => { localStorage.setItem('telechat_token', acc.token); setToken(acc.token); setUser(acc.user); setSettingsModalTab(null); }} onAddAccount={() => { setSettingsModalTab(null); setAddingAccount(true); }} onClose={() => setSettingsModalTab(null)} onUserUpdated={setUser} />}
     </div>
   );
