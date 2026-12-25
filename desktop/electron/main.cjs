@@ -7,6 +7,19 @@ let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 // Register pulselink:// custom protocol for invite links
 if (process.defaultApp) {
   if (process.argv.length >= 2) {
@@ -159,6 +172,27 @@ ipcMain.handle('desktop:read-file-base64', (_event, filePath) => {
 app.whenReady().then(() => {
   createTray();
   createWindow();
+
+  if (app.isPackaged) {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.autoDownload = true;
+      autoUpdater.on('update-available', (info) => {
+        mainWindow?.webContents.send('desktop:update-status', { status: 'available', version: info.version });
+      });
+      autoUpdater.on('download-progress', (prog) => {
+        mainWindow?.webContents.send('desktop:update-status', { status: 'downloading', percent: Math.round(prog.percent || 0) });
+      });
+      autoUpdater.on('update-downloaded', (info) => {
+        mainWindow?.webContents.send('desktop:update-status', { status: 'ready', version: info.version });
+      });
+      ipcMain.on('desktop:install-update', () => {
+        isQuitting = true;
+        autoUpdater.quitAndInstall();
+      });
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    } catch {}
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

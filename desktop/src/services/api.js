@@ -65,7 +65,9 @@ export const chatAPI = {
   playMove: (chatId, messageId, cellIndex) => api.post(`/chats/${chatId}/messages/${messageId}/move`, { cellIndex }).then((r) => r.data),
   partyGameAction: (chatId, messageId, action, payload = {}) =>
     api.post(`/chats/${chatId}/messages/${messageId}/party-action`, { action, ...payload }).then((r) => r.data),
+  getScheduled: (chatId) => api.get(`/chats/${chatId}/scheduled`).then((r) => r.data),
   scheduleMessage: (chatId, text, sendAt) => api.post(`/chats/${chatId}/scheduled`, { text, sendAt }).then((r) => r.data),
+  deleteScheduled: (chatId, id) => api.delete(`/chats/${chatId}/scheduled/${id}`).then((r) => r.data),
   exportChat: (chatId) => api.get(`/chats/${chatId}/export`).then((r) => r.data),
   forwardMessage: (chatId, messageId, targetChatIds) => api.post(`/chats/${chatId}/forward`, { messageId, targetChatIds }).then((r) => r.data),
   editMessage: (chatId, messageId, text) => api.patch(`/chats/${chatId}/messages/${messageId}`, { text }).then((r) => r.data),

@@ -3,6 +3,7 @@ import {
   Play, Pause, X, Download, CheckCircle2, Phone, PhoneOff, Mic, Square,
   Timer, ChevronUp, Volume2, Upload, MessageSquare, Maximize2, RotateCcw,
   Trash2, Pin, Star, Lock, CheckSquare, Sparkles, BarChart2, Calendar,
+  Music, SkipForward, ArrowDownCircle,
 } from 'lucide-react';
 
 export default function DynamicIsland({
@@ -29,6 +30,11 @@ export default function DynamicIsland({
   nearestTask,
   latestPoll,
   events = [],
+  musicState,
+  onSyncMusic,
+  onLeaveMusic,
+  updateInfo,
+  onInstallUpdate,
 }) {
   const [expanded, setExpanded] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -43,7 +49,22 @@ export default function DynamicIsland({
   const [pomoRunning, setPomoRunning] = useState(false);
 
   const audioRef = useRef(null);
+  const musicAudioRef = useRef(null);
   const rootRef = useRef(null);
+
+  useEffect(() => {
+    const el = musicAudioRef.current;
+    if (!el) return;
+    if (!musicState?.track?.url) {
+      el.pause();
+      return;
+    }
+    if (el.src !== musicState.track.url) {
+      el.src = musicState.track.url;
+    }
+    if (musicState.isPlaying) el.play().catch(() => {});
+    else el.pause();
+  }, [musicState?.track?.url, musicState?.isPlaying]);
 
   // Live 1s tick for scheduled meeting countdowns
   useEffect(() => {
@@ -207,6 +228,29 @@ export default function DynamicIsland({
                 : `${islandTransfer.kind === 'upload' ? `Uploading ${islandTransfer.pct || 0}%` : 'Downloading'} · ${islandTransfer.name}`}
             </span>
           </>
+        ) : updateInfo?.status === 'ready' ? (
+          <div className="flex items-center gap-2">
+            <ArrowDownCircle className="w-3.5 h-3.5 text-[#f1fa9c] animate-bounce" />
+            <span className="font-bold text-[#f1fa9c]">Update v{updateInfo.version} Ready</span>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onInstallUpdate?.(); }}
+              className="px-2 py-0.5 rounded-full bg-[#f25c3b] text-white text-[10px] font-bold"
+            >
+              Restart
+            </button>
+          </div>
+        ) : musicState?.track ? (
+          <>
+            <div className="flex items-end gap-0.5 h-3.5">
+              <span className={`w-0.5 h-3.5 bg-[#f1fa9c] rounded-full ${musicState.isPlaying ? 'eq-bar-1' : 'scale-y-50'}`} />
+              <span className={`w-0.5 h-3.5 bg-[#f25c3b] rounded-full ${musicState.isPlaying ? 'eq-bar-2' : 'scale-y-40'}`} />
+              <span className={`w-0.5 h-3.5 bg-[#f1fa9c] rounded-full ${musicState.isPlaying ? 'eq-bar-3' : 'scale-y-75'}`} />
+            </div>
+            <span className="truncate max-w-[175px] font-semibold text-[#f1fa9c]">
+              {musicState.track.title}
+            </span>
+          </>
         ) : islandMedia ? (
           <>
             <div className="flex items-end gap-0.5 h-3.5">
@@ -290,9 +334,15 @@ export default function DynamicIsland({
           )}
       </div>
 
-      {/* EXPANDED DYNAMIC ISLAND CARD */}
-      {expanded && (
-        <div className="animate-island-card absolute top-11 left-1/2 w-80 rounded-3xl bg-[#1f281a]/95 backdrop-blur-xl text-[#fdfcf9] border-2 border-[#f1fa9c]/35 shadow-[0_20px_50px_rgba(31,40,26,0.45)] p-4 space-y-3 z-50">
+      {/* EXPANDED DYNAMIC ISLAND CARD (always mounted for smooth spring expand & shrink) */}
+      <audio ref={musicAudioRef} className="hidden" />
+      <div
+        className={`absolute top-11 left-1/2 -translate-x-1/2 w-[340px] rounded-3xl bg-[#1f281a]/95 backdrop-blur-xl text-[#fdfcf9] border-2 border-[#f1fa9c]/35 shadow-[0_20px_50px_rgba(31,40,26,0.45)] p-4 space-y-3 z-50 origin-top transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          expanded
+            ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 scale-90 -translate-y-2 pointer-events-none'
+        }`}
+      >
           <div className="flex items-center justify-between text-[11px] text-[#f1fa9c]/80 font-bold uppercase tracking-wider">
             <span>Dynamic Island</span>
             <button type="button" onClick={() => setExpanded(false)} className="p-1 rounded-full hover:bg-white/10">
@@ -327,6 +377,64 @@ export default function DynamicIsland({
               <button type="button" onClick={() => { onStopRecording?.(); setExpanded(false); }} className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-xs font-semibold flex items-center gap-1">
                 <Square className="w-3 h-3" /> Stop
               </button>
+            </div>
+          )}
+
+          {updateInfo && (
+            <div className="p-3 rounded-2xl bg-[#f1fa9c]/15 border border-[#f1fa9c]/30 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#f1fa9c]">
+                  {updateInfo.status === 'ready'
+                    ? `SparkRoom v${updateInfo.version} Ready`
+                    : updateInfo.status === 'downloading'
+                      ? `Downloading Update (${updateInfo.percent || 0}%)`
+                      : `Update v${updateInfo.version} Available`}
+                </div>
+                <div className="text-[10px] text-white/70">GitHub Releases Auto-Updater</div>
+              </div>
+              {updateInfo.status === 'ready' && (
+                <button type="button" onClick={onInstallUpdate} className="px-2.5 py-1 rounded-lg bg-[#f25c3b] text-white text-[10px] font-bold shrink-0">
+                  Restart &amp; Update
+                </button>
+              )}
+            </div>
+          )}
+
+          {musicState?.track && (
+            <div className="p-3 rounded-2xl bg-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#f25c3b] text-white flex items-center justify-center shrink-0">
+                  <Music className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{musicState.track.title}</div>
+                  <div className="text-[10px] text-white/60 truncate">{musicState.track.artist} · Synced Room</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSyncMusic?.({ ...musicState, isPlaying: !musicState.isPlaying })}
+                  className="p-1.5 rounded-full bg-[#f1fa9c] text-[#181b15]"
+                >
+                  {musicState.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const q = musicState.queue || [];
+                    if (!q.length) return;
+                    const idx = q.findIndex((t) => t.id === musicState.track.id);
+                    onSyncMusic?.({ ...musicState, track: q[(idx + 1) % q.length], isPlaying: true });
+                  }}
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20"
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" onClick={onLeaveMusic} className="p-1.5 rounded-full hover:bg-white/10">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -498,8 +606,7 @@ export default function DynamicIsland({
             <span className="truncate">@{user.username}</span>
             <span className="text-[#f1fa9c] font-medium">{user.moodStatus || 'Online'}</span>
           </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

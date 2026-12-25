@@ -145,6 +145,7 @@ app.get('/admin-recovery', (_req, res) => {
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: true, credentials: true } });
 app.set('io', io);
+const channelMusicState = new Map();
 
 io.use(async (socket, next) => {
   try {
@@ -229,6 +230,33 @@ io.on('connection', async (socket) => {
   socket.on('huddle:leave', async ({ chatId }) => {
     const chat = await Chat.findByIdAndUpdate(chatId, { $pull: { huddleParticipants: uid } }, { new: true });
     if (chat) io.to(chat.participants.map((p) => `user:${p}`)).emit('huddle:updated', { chatId, huddleParticipants: chat.huddleParticipants });
+  });
+
+  // Synced Channel Music / Lo-Fi Listening Room
+  socket.on('channel:music-join', ({ chatId }) => {
+    if (!chatId) return;
+    socket.join(`music:${chatId}`);
+    const state = channelMusicState.get(String(chatId));
+    if (state) socket.emit('channel:music-state', state);
+  });
+
+  socket.on('channel:music-sync', async ({ chatId, track, queue, isPlaying, positionSec = 0 }) => {
+    if (!chatId) return;
+    const nextState = {
+      chatId: String(chatId),
+      track: track || null,
+      queue: Array.isArray(queue) ? queue : [],
+      isPlaying: Boolean(isPlaying),
+      positionSec: Number(positionSec) || 0,
+      updatedBy: socket.displayName,
+      updatedAt: Date.now(),
+    };
+    channelMusicState.set(String(chatId), nextState);
+    io.to(`music:${chatId}`).emit('channel:music-state', nextState);
+  });
+
+  socket.on('channel:music-leave', ({ chatId }) => {
+    if (chatId) socket.leave(`music:${chatId}`);
   });
 
   socket.on('disconnect', async () => {

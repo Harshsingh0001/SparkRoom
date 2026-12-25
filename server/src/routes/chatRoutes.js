@@ -84,23 +84,30 @@ router.get('/', async (req, res) => {
       .sort({ updatedAt: -1 })
       .lean();
 
-    const chatsWithUnread = await Promise.all(
-      chats.map(async (c) => {
-        const unreadCount = await Message.countDocuments({
-          chatId: c._id,
-          parentMessageId: null,
-          sender: { $ne: req.user._id },
-          readBy: { $ne: req.user._id },
-          isDeleted: false,
-          $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
-        });
-        return {
-          ...c,
-          lastMessage: c.lastMessage ? sanitizeMessageForClient(c.lastMessage) : null,
-          unreadCount,
-        };
-      })
-    );
+    const chatIds = chats.map((c) => c._id);
+    const now = new Date();
+    const unreadAgg = chatIds.length > 0
+      ? await Message.aggregate([
+          {
+            $match: {
+              chatId: { $in: chatIds },
+              parentMessageId: null,
+              sender: { $ne: req.user._id },
+              readBy: { $ne: req.user._id },
+              isDeleted: false,
+              $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+            },
+          },
+          { $group: { _id: '$chatId', count: { $sum: 1 } } },
+        ])
+      : [];
+    const unreadMap = new Map(unreadAgg.map((u) => [String(u._id), u.count]));
+
+    const chatsWithUnread = chats.map((c) => ({
+      ...c,
+      lastMessage: c.lastMessage ? sanitizeMessageForClient(c.lastMessage) : null,
+      unreadCount: unreadMap.get(String(c._id)) || 0,
+    }));
 
     return res.json({ success: true, data: { chats: chatsWithUnread } });
   } catch (err) {
@@ -406,24 +413,26 @@ router.post('/:chatId/disappearing/flush-seen', async (req, res) => {
 // GET /api/chats/:chatId/messages (main timeline, excludes thread replies)
 router.get('/:chatId/messages', async (req, res) => {
   try {
-    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id, deletedForAllAt: null });
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id, deletedForAllAt: null }).lean();
     if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
 
-    const messages = await Message.find({ chatId: chat._id, parentMessageId: null })
+    const messages = await Message.find({ chatId: chat._id, parentMessageId: null, isDeleted: { $ne: true } })
       .populate('sender', 'displayName username avatarColor')
       .populate({ path: 'replyTo', select: 'text sender attachments isDeleted expiresAt', populate: { path: 'sender', select: 'displayName username' } })
       .sort({ createdAt: 1 })
-      .limit(300);
+      .limit(300)
+      .lean();
 
-    await Message.updateMany(
+    // Mark read asynchronously so response returns immediately
+    Message.updateMany(
       { chatId: chat._id, readBy: { $ne: req.user._id } },
       { $addToSet: { readBy: req.user._id, deliveredTo: req.user._id } }
-    );
-
-    req.app.get('io')?.to(chat.participants.filter((u) => String(u) !== String(req.user._id)).map((u) => `user:${u}`)).emit('messages:read', {
-      chatId: String(chat._id),
-      readerId: String(req.user._id),
-    });
+    ).then(() => {
+      req.app.get('io')?.to(chat.participants.filter((u) => String(u) !== String(req.user._id)).map((u) => `user:${u}`)).emit('messages:read', {
+        chatId: String(chat._id),
+        readerId: String(req.user._id),
+      });
+    }).catch(() => {});
 
     return res.json({ success: true, data: { messages: messages.map(sanitizeMessageForClient) } });
   } catch (err) {
@@ -464,8 +473,6 @@ router.post('/:chatId/messages', async (req, res) => {
       purgeAt = new Date(expiresAt.getTime() + TEN_DAYS_MS);
     }
 
-    const linkPreview = !isEncrypted && text ? await fetchLinkPreviewIfUrl(text) : null;
-
     let message = await Message.create({
       chatId: chat._id,
       sender: req.user._id,
@@ -479,12 +486,27 @@ router.post('/:chatId/messages', async (req, res) => {
       poll: poll || undefined,
       game: game || undefined,
       partyGame: partyGame || null,
-      linkPreview,
+      linkPreview: null,
       expiresAt,
       purgeAt,
       deliveredTo: [req.user._id],
       readBy: [req.user._id],
     });
+
+    // Fetch link preview asynchronously so sending never blocks on external websites
+    if (!isEncrypted && text && /https?:\/\/[^\s]+/.test(text)) {
+      fetchLinkPreviewIfUrl(text).then(async (preview) => {
+        if (!preview) return;
+        const updated = await Message.findByIdAndUpdate(message._id, { linkPreview: preview }, { new: true })
+          .populate('sender', 'displayName username avatarColor');
+        if (updated) {
+          req.app.get('io')?.to(chat.participants.map((u) => `user:${u}`)).emit('message:updated', {
+            chatId: String(chat._id),
+            message: updated,
+          });
+        }
+      }).catch(() => {});
+    }
 
     if (parentMessageId) {
       await Message.findByIdAndUpdate(parentMessageId, { $inc: { threadCount: 1 } });
@@ -503,11 +525,36 @@ router.post('/:chatId/messages', async (req, res) => {
     }
 
     const eventName = parentMessageId ? 'thread:new' : 'message:new';
-    req.app.get('io')?.to(chat.participants.map((u) => `user:${u}`)).emit(eventName, {
+    const io = req.app.get('io');
+    io?.to(chat.participants.map((u) => `user:${u}`)).emit(eventName, {
       chatId: String(chat._id),
       parentMessageId,
       message,
     });
+
+    // Priority @Mentions Ping (@username, @all, @everyone)
+    if (!isEncrypted && text.includes('@') && io) {
+      const mentionTokens = [...text.matchAll(/@([a-zA-Z0-9_]+)/g)].map((m) => m[1].toLowerCase());
+      if (mentionTokens.length > 0) {
+        const mentionAll = mentionTokens.includes('all') || mentionTokens.includes('everyone');
+        const targets = mentionAll
+          ? chat.participants.filter((p) => String(p) !== String(req.user._id))
+          : await User.find({
+              _id: { $in: chat.participants, $ne: req.user._id },
+              username: { $in: mentionTokens },
+            }).select('_id');
+        const targetIds = targets.map((t) => `user:${t._id || t}`);
+        if (targetIds.length > 0) {
+          io.to(targetIds).emit('mention:ping', {
+            chatId: String(chat._id),
+            chatName: chat.name || req.user.displayName,
+            fromName: req.user.displayName,
+            fromUsername: req.user.username,
+            text: text.trim().slice(0, 90),
+          });
+        }
+      }
+    }
 
     return res.status(201).json({ success: true, data: { message } });
   } catch (err) {
@@ -616,9 +663,12 @@ router.post('/:chatId/messages/:messageId/party-action', async (req, res) => {
         pg.round = (pg.round || 1) + 1;
       }
     } else if (action === 'spin') {
-      pg.currentTurnIdx = players.length > 0 ? Math.floor(Math.random() * players.length) : 0;
-      pg.choice = '';
-      pg.prompt = '';
+      const idx = typeof req.body.targetIdx === 'number' && players[req.body.targetIdx]
+        ? req.body.targetIdx
+        : players.length > 0 ? Math.floor(Math.random() * players.length) : 0;
+      pg.currentTurnIdx = idx;
+      pg.choice = choice || '';
+      pg.prompt = prompt || '';
       pg.round = (pg.round || 1) + 1;
     } else if (action === 'pick_prompt') {
       pg.choice = choice;
@@ -703,6 +753,15 @@ router.post('/:chatId/scheduled', async (req, res) => {
       sendAt: new Date(sendAt),
     });
     return res.status(201).json({ success: true, data: { scheduled: item } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/:chatId/scheduled/:id', async (req, res) => {
+  try {
+    await ScheduledMessage.deleteOne({ _id: req.params.id, chatId: req.params.chatId, sender: req.user._id, sent: false });
+    return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
