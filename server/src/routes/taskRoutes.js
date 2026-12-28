@@ -10,6 +10,7 @@ const TASK_POPULATE = [
   { path: 'assignedTo', select: 'displayName username avatarColor avatarUrl' },
   { path: 'assignees', select: 'displayName username avatarColor avatarUrl' },
   { path: 'subtasks.assignedTo', select: 'displayName username avatarColor avatarUrl' },
+  { path: 'comments.author', select: 'displayName username avatarColor avatarUrl' },
 ];
 
 // GET /api/tasks
@@ -95,18 +96,38 @@ router.patch('/:taskId', async (req, res) => {
     });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found.' });
 
-    const { title, description, status, priority, assignedTo, assignees, dueDate, toggleSubtaskId } = req.body;
+    const {
+      title, description, status, priority, assignedTo, assignees, dueDate,
+      toggleSubtaskId, addSubtask, deleteSubtaskId, addComment,
+    } = req.body;
     if (typeof title === 'string' && title.trim()) task.title = title.trim();
     if (typeof description === 'string') task.description = description.trim();
     if (['todo', 'in_progress', 'done'].includes(status)) task.status = status;
     if (['low', 'medium', 'high'].includes(priority)) task.priority = priority;
     if (assignedTo) task.assignedTo = assignedTo;
     if (Array.isArray(assignees)) task.assignees = assignees;
-    if (dueDate !== undefined) task.dueDate = dueDate ? new Date(dueDate) : null;
+    if (dueDate !== undefined) {
+      task.dueDate = dueDate ? new Date(dueDate) : null;
+      task.reminded1h = false;
+      task.remindedOverdue = false;
+    }
 
     if (toggleSubtaskId) {
       const sub = task.subtasks.id(toggleSubtaskId);
       if (sub) sub.done = !sub.done;
+    }
+    if (addSubtask?.title?.trim()) {
+      task.subtasks.push({
+        title: addSubtask.title.trim(),
+        assignedTo: addSubtask.assignedTo || task.assignedTo || req.user._id,
+        done: false,
+      });
+    }
+    if (deleteSubtaskId) {
+      task.subtasks.pull(deleteSubtaskId);
+    }
+    if (typeof addComment === 'string' && addComment.trim()) {
+      task.comments.push({ author: req.user._id, text: addComment.trim(), createdAt: new Date() });
     }
 
     await task.save();

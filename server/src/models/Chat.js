@@ -15,6 +15,7 @@ const chatSchema = new mongoose.Schema(
     name: { type: String, trim: true, maxlength: 80, default: '' },
     description: { type: String, trim: true, maxlength: 250, default: '' },
     inviteCode: { type: String, unique: true, sparse: true, default: undefined },
+    webhookToken: { type: String, unique: true, sparse: true, default: undefined },
     participants: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }],
     admins: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     huddleParticipants: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

@@ -5,7 +5,6 @@ import { chatAPI } from '../services/api';
 const GAMES = [
   { id: 'tictactoe', name: 'Tic-Tac-Toe', desc: 'Classic 2-player X vs O', icon: Gamepad2, size: '2 Players' },
   { id: 'truth_dare', name: 'Truth & Dare', desc: 'Spin & challenge 2–15+ players', icon: Dices, size: '2–15+ Players' },
-  { id: 'antakshree', name: 'Antakshree Singing', desc: 'Musical letter chain for groups', icon: Music, size: '2–15+ Players' },
   { id: 'word_chain', name: 'Word Chain', desc: 'Fast multiplayer word battle', icon: Link2, size: '2–15+ Players' },
   { id: 'emoji_charades', name: 'Emoji Charades', desc: 'Guess movies from emoji clues', icon: Film, size: '2–15+ Players' },
   { id: 'trivia', name: 'Rapid Trivia Quiz', desc: 'Fast team Q&A with scoreboard', icon: HelpCircle, size: '2–15+ Players' },
@@ -179,7 +178,7 @@ export default function GamesModal({
                   type="text"
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="Team / Group Name (e.g., Friday Antakshree Squad)"
+                  placeholder="Team / Group Name (e.g., Friday Game Squad)"
                   className="w-full px-3 py-2 bg-white border border-[#1f281a]/30 rounded-xl text-xs focus:outline-none"
                 />
                 <div className="text-[11px] font-semibold text-[#6c7065]">Select Players ({selectedMembers.length} selected):</div>

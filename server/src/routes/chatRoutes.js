@@ -653,6 +653,12 @@ router.post('/:chatId/messages/:messageId/party-action', async (req, res) => {
       }
     } else if (action === 'draw') {
       pg.drawingDataUrl = drawingDataUrl;
+    } else if (action === 'guess_log') {
+      const guesses = Array.isArray(pg.guesses) ? [...pg.guesses] : [];
+      if (word?.trim()) {
+        guesses.push({ name: req.user.displayName, text: word.trim().slice(0, 40) });
+        pg.guesses = guesses.slice(-5);
+      }
     } else if (action === 'draw_number') {
       const called = Array.isArray(pg.calledNumbers) ? [...pg.calledNumbers] : [];
       const pool = Array.from({ length: 75 }, (_, i) => i + 1).filter((n) => !called.includes(n));
@@ -676,12 +682,31 @@ router.post('/:chatId/messages/:messageId/party-action', async (req, res) => {
     } else if (action === 'next_turn') {
       pg.currentTurnIdx = players.length > 0 ? ((pg.currentTurnIdx || 0) + 1) % players.length : 0;
       if (letter) pg.letter = letter;
-      if (word) pg.lastWord = word;
+      if (word) {
+        pg.lastWord = word;
+        pg.usedWords = [...(pg.usedWords || []), word.toLowerCase()].slice(-30);
+      }
+      pg.lastWinner = '';
+      pg.round = (pg.round || 1) + 1;
+    } else if (action === 'guess_win') {
+      const scores = { ...(pg.scores || {}) };
+      const uid = String(req.user._id);
+      const pts = Number(req.body.points) || 1;
+      scores[uid] = (scores[uid] || 0) + pts;
+      if (req.body.drawerId && String(req.body.drawerId) !== uid) {
+        scores[String(req.body.drawerId)] = (scores[String(req.body.drawerId)] || 0) + 1;
+      }
+      pg.scores = scores;
+      pg.lastWinner = req.body.banner || `🎉 ${req.user.displayName} won (+${pts})!`;
+      pg.drawingDataUrl = '';
+      pg.guesses = [];
+      pg.currentTurnIdx = players.length > 0 ? ((pg.currentTurnIdx || 0) + 1) % players.length : 0;
       pg.round = (pg.round || 1) + 1;
     } else if (action === 'score') {
       const scores = { ...(pg.scores || {}) };
       const targetId = req.body.playerId || String(req.user._id);
-      scores[targetId] = (scores[targetId] || 0) + 1;
+      const delta = Number(req.body.delta) || 1;
+      scores[targetId] = Math.max(0, (scores[targetId] || 0) + delta);
       pg.scores = scores;
     }
 
@@ -952,6 +977,88 @@ router.post('/:chatId/pin', async (req, res) => {
       pinnedMessage: populated.pinnedMessage,
     });
     return res.json({ success: true, data: { pinnedMessage: populated.pinnedMessage } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Generate or return Channel Webhook Token
+router.post('/:chatId/webhook/generate', async (req, res) => {
+  try {
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+    if ((chat.isGroup || chat.isChannel) && !chat.admins.some((id) => String(id) === String(req.user._id))) {
+      return res.status(403).json({ success: false, message: 'Only admins can manage webhooks.' });
+    }
+    if (!chat.webhookToken || req.body.regenerate) {
+      chat.webhookToken = crypto.randomBytes(16).toString('hex');
+      await chat.save();
+    }
+    return res.json({ success: true, data: { webhookToken: chat.webhookToken } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Start Daily Standup Check-In Card
+router.post('/:chatId/standup', async (req, res) => {
+  try {
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+    let msg = await Message.create({
+      chatId: chat._id,
+      sender: req.user._id,
+      text: '',
+      standup: {
+        title: req.body.title || `Daily Standup · ${new Date().toLocaleDateString()}`,
+        entries: [],
+      },
+      deliveredTo: [req.user._id],
+      readBy: [req.user._id],
+    });
+    chat.lastMessage = msg._id;
+    await chat.save();
+    msg = await msg.populate('sender', 'displayName username avatarColor');
+    req.app.get('io')?.to(chat.participants.map((u) => `user:${u}`)).emit('message:new', { chatId: String(chat._id), message: msg });
+    return res.status(201).json({ success: true, data: { message: msg } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Submit/Update Standup Entry
+router.post('/:chatId/messages/:messageId/standup', async (req, res) => {
+  try {
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+    const message = await Message.findOne({ _id: req.params.messageId, chatId: chat._id });
+    if (!message || !message.standup) return res.status(404).json({ success: false, message: 'Standup card not found.' });
+
+    const { yesterday = '', today = '', blockers = 'None' } = req.body;
+    const entries = Array.isArray(message.standup.entries) ? [...message.standup.entries] : [];
+    const uid = String(req.user._id);
+    const nextEntry = {
+      userId: uid,
+      name: req.user.displayName,
+      yesterday: yesterday.trim(),
+      today: today.trim(),
+      blockers: blockers.trim() || 'None',
+      updatedAt: new Date().toISOString(),
+    };
+    const idx = entries.findIndex((e) => e.userId === uid);
+    if (idx >= 0) entries[idx] = nextEntry;
+    else entries.push(nextEntry);
+
+    message.standup = { ...message.standup, entries };
+    message.markModified('standup');
+    await message.save();
+
+    req.app.get('io')?.to(chat.participants.map((u) => `user:${u}`)).emit('standup:updated', {
+      chatId: String(chat._id),
+      messageId: String(message._id),
+      standup: message.standup,
+    });
+    return res.json({ success: true, data: { standup: message.standup } });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

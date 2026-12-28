@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  X, CheckSquare, Plus, Trash2, Calendar, Flag, User, LayoutGrid, List, Users, ArrowRight, Check,
+  X, CheckSquare, Plus, Trash2, Calendar, Flag, User, LayoutGrid, List, Users, ArrowRight, Check, MessageSquare, Send,
 } from 'lucide-react';
 import { taskAPI } from '../services/api';
 
@@ -33,6 +33,9 @@ export default function TasksModal({ user, friends, chats = [], defaultAssigneeI
   const [dueDate, setDueDate] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [activeTaskId, setActiveTaskId] = useState(null);
+  const [newSubTitle, setNewSubTitle] = useState('');
+  const [newComment, setNewComment] = useState('');
 
   const teams = chats.filter((c) => c.isGroup || c.isChannel);
   const allPeople = [{ id: user.id, displayName: `${user.displayName} (Me)`, username: user.username }, ...friends];
@@ -99,11 +102,16 @@ export default function TasksModal({ user, friends, chats = [], defaultAssigneeI
 
   const visibleTasks = tasks.filter((t) => {
     const isMine = String(t.assignedTo?._id) === String(user.id) || t.assignees?.some((a) => String(a._id) === String(user.id));
+    const isOverdue = Boolean(t.dueDate && new Date(t.dueDate).getTime() < Date.now() && t.status !== 'done');
     if (filter === 'mine' && !isMine) return false;
+    if (filter === 'overdue' && !isOverdue) return false;
+    if (filter === 'high' && t.priority !== 'high') return false;
     if (filter === 'created' && String(t.createdBy?._id) !== String(user.id)) return false;
     if (teamChatId !== 'all' && String(t.chatId || '') !== String(teamChatId)) return false;
     return true;
   });
+
+  const activeTask = tasks.find((t) => t._id === activeTaskId) || null;
 
   const totalCount = visibleTasks.length;
   const doneCount = visibleTasks.filter((t) => t.status === 'done').length;
@@ -158,8 +166,10 @@ export default function TasksModal({ user, friends, chats = [], defaultAssigneeI
               {teams.map((tm) => <option key={tm._id} value={tm._id}>{tm.isChannel ? '📢 ' : '👥 '}{tm.name}</option>)}
             </select>
             <select value={filter} onChange={(e) => setFilter(e.target.value)} className="px-2.5 py-1 bg-white border border-[#1f281a]/40 rounded-lg text-xs font-medium focus:outline-none">
-              <option value="all">All Owners</option>
+              <option value="all">All Tasks</option>
               <option value="mine">Assigned to Me</option>
+              <option value="overdue">Overdue</option>
+              <option value="high">High Priority</option>
               <option value="created">Assigned by Me</option>
             </select>
           </div>
@@ -256,10 +266,20 @@ export default function TasksModal({ user, friends, chats = [], defaultAssigneeI
                     </div>
                     <div className="space-y-2">
                       {colTasks.map((t) => (
-                        <div key={t._id} className="p-3 rounded-xl bg-white border border-[#1f281a]/25 space-y-2 shadow-sm">
+                        <div
+                          key={t._id}
+                          onClick={(e) => {
+                            if (e.target.closest('button, input, label')) return;
+                            setActiveTaskId(t._id);
+                          }}
+                          className="p-3 rounded-xl bg-white border border-[#1f281a]/25 space-y-2 shadow-sm cursor-pointer hover:border-[#1f281a] transition"
+                        >
                           <div className="flex items-start justify-between gap-2">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border ${PRIORITY_BADGE[t.priority]}`}>{t.priority}</span>
-                            <button onClick={() => removeTask(t._id)} className="text-[#6c7065] hover:text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                            <div className="flex items-center gap-1.5">
+                              {t.comments?.length > 0 && <span className="text-[10px] text-[#6c7065] flex items-center gap-0.5"><MessageSquare className="w-3 h-3" /> {t.comments.length}</span>}
+                              <button onClick={() => removeTask(t._id)} className="text-[#6c7065] hover:text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                            </div>
                           </div>
                           <div className={`text-xs font-bold ${t.status === 'done' ? 'line-through opacity-60' : ''}`}>{t.title}</div>
                           {t.description && <p className="text-[11px] text-[#6c7065] whitespace-pre-wrap line-clamp-3">{t.description}</p>}
@@ -325,6 +345,103 @@ export default function TasksModal({ user, friends, chats = [], defaultAssigneeI
           )}
         </div>
       </div>
+
+      {/* Task Detail Drawer (Subtasks + Progress Comments) */}
+      {activeTask && (
+        <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" onClick={() => setActiveTaskId(null)}>
+          <div className="w-full max-w-lg rounded-2xl bg-[#fdfcf9] border-2 border-[#1f281a] shadow-2xl overflow-hidden text-[#181b15]" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-3.5 bg-[#1f281a] text-[#fdfcf9] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate">{activeTask.title}</h3>
+                <p className="text-[11px] text-[#c7cbbe]">
+                  {activeTask.dueDate ? `Due ${new Date(activeTask.dueDate).toLocaleString()}` : 'No deadline'} · {activeTask.priority.toUpperCase()}
+                </p>
+              </div>
+              <button onClick={() => setActiveTaskId(null)} className="p-1 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-5 max-h-[72vh] overflow-y-auto space-y-4">
+              {activeTask.description && (
+                <div className="p-3 rounded-xl bg-[#f4f1ea] text-xs whitespace-pre-wrap">{activeTask.description}</div>
+              )}
+
+              {/* Subtasks / Checklist */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#6c7065]">
+                  Subtasks ({(activeTask.subtasks || []).filter((s) => s.done).length}/{(activeTask.subtasks || []).length})
+                </div>
+                {(activeTask.subtasks || []).map((s) => (
+                  <div key={s._id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f4f1ea] text-xs">
+                    <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                      <input type="checkbox" checked={s.done} onChange={() => toggleSubtask(activeTask._id, s._id)} className="accent-[#f25c3b]" />
+                      <span className={s.done ? 'line-through opacity-60 truncate' : 'truncate'}>
+                        <strong>{s.assignedTo?.displayName}:</strong> {s.title}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await taskAPI.updateTask(activeTask._id, { deleteSubtaskId: s._id });
+                        setTasks((prev) => prev.map((t) => (t._id === activeTask._id ? res.data.task : t)));
+                      }}
+                      className="text-[#6c7065] hover:text-rose-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newSubTitle.trim()) return;
+                    const res = await taskAPI.updateTask(activeTask._id, { addSubtask: { title: newSubTitle.trim(), assignedTo: user.id } });
+                    setTasks((prev) => prev.map((t) => (t._id === activeTask._id ? res.data.task : t)));
+                    setNewSubTitle('');
+                  }}
+                  className="flex gap-1.5"
+                >
+                  <input value={newSubTitle} onChange={(e) => setNewSubTitle(e.target.value)} placeholder="Add checklist item..." className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-[#1f281a]/25 text-xs outline-none" />
+                  <button type="submit" className="px-3 py-1.5 rounded-xl bg-[#1f281a] text-[#f1fa9c] text-xs font-bold">Add</button>
+                </form>
+              </div>
+
+              {/* Progress Comments */}
+              <div className="space-y-2 pt-2 border-t border-[#1f281a]/15">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#6c7065]">
+                  Progress Comments ({(activeTask.comments || []).length})
+                </div>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {(activeTask.comments || []).length === 0 ? (
+                    <p className="text-xs text-[#6c7065]">No progress updates yet.</p>
+                  ) : (
+                    activeTask.comments.map((c) => (
+                      <div key={c._id} className="p-2.5 rounded-xl bg-[#f4f1ea] text-xs">
+                        <div className="flex items-center justify-between text-[10px] text-[#6c7065] mb-0.5">
+                          <strong className="text-[#181b15]">{c.author?.displayName || 'Member'}</strong>
+                          <span>{new Date(c.createdAt).toLocaleString()}</span>
+                        </div>
+                        <div className="whitespace-pre-wrap">{c.text}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newComment.trim()) return;
+                    const res = await taskAPI.updateTask(activeTask._id, { addComment: newComment.trim() });
+                    setTasks((prev) => prev.map((t) => (t._id === activeTask._id ? res.data.task : t)));
+                    setNewComment('');
+                  }}
+                  className="flex gap-1.5"
+                >
+                  <input value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder="Post a progress comment..." className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-[#1f281a]/25 text-xs outline-none" />
+                  <button type="submit" className="px-3 py-1.5 rounded-xl bg-[#f25c3b] text-white text-xs font-bold flex items-center gap-1"><Send className="w-3 h-3" /> Post</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

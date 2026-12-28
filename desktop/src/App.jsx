@@ -14,31 +14,34 @@ import { encryptText, decryptText } from './utils/crypto';
 import { playNotificationSound } from './utils/sounds';
 import PulseLogo from './components/PulseLogo';
 import AuthScreen from './components/AuthScreen';
-import FindFriendsModal from './components/FindFriendsModal';
-import SettingsModal from './components/SettingsModal';
-import CallModal from './components/CallModal';
 import LockScreen from './components/LockScreen';
-import QuickSwitcherModal from './components/QuickSwitcherModal';
-import HomeDashboard from './components/HomeDashboard';
-import TasksModal from './components/TasksModal';
-import PollModal from './components/PollModal';
-import ThreadDrawer from './components/ThreadDrawer';
 import EmojiGifPicker, { saveStickerToPack } from './components/EmojiGifPicker';
-import GroupCallModal from './components/GroupCallModal';
 import DynamicIsland from './components/DynamicIsland';
-import MeetingNotesModal from './components/MeetingNotesModal';
-import EventsModal from './components/EventsModal';
-import MemeCreatorModal from './components/MemeCreatorModal';
 import StoriesBar from './components/StoriesBar';
 import TicTacToeCard from './components/TicTacToeCard';
 import PartyGameCard from './components/PartyGameCard';
-import GamesModal from './components/GamesModal';
-import CameraCaptureModal from './components/CameraCaptureModal';
 import ConfettiOverlay from './components/ConfettiOverlay';
-import LocalGalleryModal from './components/LocalGalleryModal';
-import CallsModal from './components/CallsModal';
-import ActivityModal from './components/ActivityModal';
-import MusicRoomModal, { BUILTIN_TRACKS } from './components/MusicRoomModal';
+import VoicePlayer from './components/VoicePlayer';
+import StandupCard from './components/StandupCard';
+
+const FindFriendsModal = React.lazy(() => import('./components/FindFriendsModal'));
+const SettingsModal = React.lazy(() => import('./components/SettingsModal'));
+const CallModal = React.lazy(() => import('./components/CallModal'));
+const QuickSwitcherModal = React.lazy(() => import('./components/QuickSwitcherModal'));
+const HomeDashboard = React.lazy(() => import('./components/HomeDashboard'));
+const TasksModal = React.lazy(() => import('./components/TasksModal'));
+const PollModal = React.lazy(() => import('./components/PollModal'));
+const ThreadDrawer = React.lazy(() => import('./components/ThreadDrawer'));
+const GroupCallModal = React.lazy(() => import('./components/GroupCallModal'));
+const MeetingNotesModal = React.lazy(() => import('./components/MeetingNotesModal'));
+const EventsModal = React.lazy(() => import('./components/EventsModal'));
+const MemeCreatorModal = React.lazy(() => import('./components/MemeCreatorModal'));
+const GamesModal = React.lazy(() => import('./components/GamesModal'));
+const CameraCaptureModal = React.lazy(() => import('./components/CameraCaptureModal'));
+const LocalGalleryModal = React.lazy(() => import('./components/LocalGalleryModal'));
+const CallsModal = React.lazy(() => import('./components/CallsModal'));
+const ActivityModal = React.lazy(() => import('./components/ActivityModal'));
+const MusicRoomModal = React.lazy(() => import('./components/MusicRoomModal'));
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'];
 
@@ -111,7 +114,9 @@ export default function App() {
   const theme = THEMES[themeId] || THEMES.fusion;
   const font = FONTS[fontId] || FONTS.inter;
 
-  const [chats, setChats] = useState([]);
+  const [chats, setChats] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('sparkroom_chats_cache') || '[]'); } catch { return []; }
+  });
   const [stories, setStories] = useState([]);
   const [activities, setActivities] = useState([]);
   const [translatedMap, setTranslatedMap] = useState({});
@@ -183,6 +188,7 @@ export default function App() {
   const [openMsgMenuId, setOpenMsgMenuId] = useState(null);
   const [reactPickerMsgId, setReactPickerMsgId] = useState(null);
   const [showComposerMenu, setShowComposerMenu] = useState(false);
+  const [showChannelMore, setShowChannelMore] = useState(false);
   const [friends, setFriends] = useState([]);
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
@@ -357,6 +363,7 @@ export default function App() {
       } catch {}
     }
     setChats(list);
+    try { localStorage.setItem('sparkroom_chats_cache', JSON.stringify(list)); } catch {}
     setFriends(friendsRes.data.friends || []);
     setIncomingRequests(reqRes.data.incoming || []);
     setStories(storiesRes.data?.stories || []);
@@ -377,11 +384,10 @@ export default function App() {
     async function init(attempt = 0) {
       if (!token) { setBooting(false); return; }
       try {
-        const res = await authAPI.me();
+        const [res] = await Promise.all([authAPI.me(), loadWorkspaceData()]);
         if (cancelled) return;
         setUser(res.data.user);
         localStorage.setItem('telechat_user', JSON.stringify(res.data.user));
-        await loadWorkspaceData();
         setBooting(false);
       } catch (err) {
         if (cancelled) return;
@@ -486,6 +492,16 @@ export default function App() {
       if (chatId === liveRef.current.activeChatId) {
         setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, partyGame } : m)));
       }
+    });
+    socket.on('standup:updated', ({ chatId, messageId, standup }) => {
+      if (chatId === liveRef.current.activeChatId) {
+        setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, standup } : m)));
+      }
+    });
+    socket.on('task:reminder', ({ title, isOverdue, chatId, message }) => {
+      if (!liveRef.current.dndEnabled) playNotificationSound(liveRef.current.soundId);
+      setIslandAlert({ sender: isOverdue ? 'Overdue Task' : 'Task Deadline', text: message || title, chatId: chatId || liveRef.current.activeChatId });
+      window.electronAPI?.notify?.(isOverdue ? 'Overdue Task' : 'Task Due Soon', title);
     });
 
     socket.on('story:new', () => liveRef.current.loadWorkspaceData());
@@ -758,13 +774,43 @@ export default function App() {
     }
   };
 
+  const handleQuickReact = (msgId, emoji) => {
+    if (!activeChat) return;
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m._id !== msgId) return m;
+        const list = [...(m.reactions || [])];
+        const idx = list.findIndex((r) => r.emoji === emoji);
+        if (idx === -1) {
+          list.push({ emoji, users: [user.id] });
+        } else {
+          const users = [...(list[idx].users || [])];
+          const uIdx = users.findIndex((u) => String(u) === String(user.id));
+          if (uIdx === -1) users.push(user.id);
+          else users.splice(uIdx, 1);
+          if (users.length === 0) list.splice(idx, 1);
+          else list[idx] = { ...list[idx], users };
+        }
+        return { ...m, reactions: list };
+      })
+    );
+    chatAPI.reactMessage(activeChat._id, msgId, emoji).catch(() => {});
+  };
+
+  const handleQuickDelete = (msgId) => {
+    if (!activeChat) return;
+    setMessages((prev) => prev.map((m) => (m._id === msgId ? { ...m, isDeleted: true, deletedReason: 'manual', text: '', attachments: [] } : m)));
+    triggerIslandEvent('delete', 'Message Deleted');
+    chatAPI.deleteMessage(activeChat._id, msgId).catch(() => {});
+  };
+
   const handleExportChat = async () => {
     if (!activeChat) return;
     const res = await chatAPI.exportChat(activeChat._id);
     const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `pulselink_chat_${activeChat._id}.json`;
+    a.download = `sparkroom_chat_${activeChat._id}.json`;
     a.click();
   };
 
@@ -839,6 +885,7 @@ export default function App() {
   const sharedMedia = messages.filter((m) => !m.isDeleted && m.attachments?.length > 0).flatMap((m) => m.attachments);
 
   return (
+    <React.Suspense fallback={null}>
     <div
       style={{ fontFamily: font.family }}
       onDragOver={(e) => { e.preventDefault(); if (activeChat) setIsDragging(true); }}
@@ -1241,33 +1288,42 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="relative flex items-center gap-1.5 shrink-0">
                   <button type="button" onClick={() => setShowTasksModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><CheckSquare className="w-3 h-3 text-[#1f281a]" /> Tasks</button>
                   <button type="button" onClick={() => setShowEventsModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Calendar className="w-3 h-3 text-emerald-700" /> Events</button>
-                  <button type="button" onClick={() => setShowMeetingNotes(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><FileText className="w-3 h-3 text-[#f25c3b]" /> Notes</button>
                   <button type="button" onClick={() => setShowMusicRoom(true)} className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition ${musicState?.isPlaying && musicState?.chatId === activeChat._id ? 'bg-[#f1fa9c] border-[#1f281a] text-[#181b15]' : 'bg-white border-[#1f281a]/30 hover:bg-[#f1fa9c]'}`}>
                     <Music className="w-3 h-3 text-[#f25c3b]" /> {musicState?.isPlaying && musicState?.chatId === activeChat._id ? 'Live Music' : 'Music Room'}
                   </button>
-                  <button type="button" onClick={() => setShowPollModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><BarChart2 className="w-3 h-3 text-[#f25c3b]" /> Poll</button>
                   <button type="button" onClick={() => setGameModalKind('truth_dare')} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Gamepad2 className="w-3 h-3 text-[#f25c3b]" /> Games</button>
-                  <button type="button" onClick={() => setShowMemeModal(true)} className="px-2.5 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1"><Laugh className="w-3 h-3 text-[#f25c3b]" /> Meme</button>
-                  <label className="px-2.5 py-1 rounded-lg bg-[#1f281a] text-[#f1fa9c] hover:opacity-90 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
-                    <Music className="w-3 h-3" /> Play Music
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        const r = await uploadWithProgress(f);
-                        const url = resolveMediaUrl(r.data.attachment.url);
-                        setIslandMedia({ kind: 'audio', title: f.name, sender: activeMeta.title, url });
-                        if (canPost) await chatAPI.sendMessage(activeChat._id, `🎵 Now Playing: ${f.name}`, null, [r.data.attachment]);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
+                  <button type="button" onClick={() => setShowChannelMore((v) => !v)} className="px-2 py-1 rounded-lg bg-white border border-[#1f281a]/30 hover:bg-[#f1fa9c] text-[11px] font-semibold flex items-center gap-1" title="More Channel Tools">
+                    <MoreVertical className="w-3 h-3" /> More
+                  </button>
+                  {showChannelMore && (
+                    <div data-popover-root="true" className="absolute right-0 top-9 w-52 rounded-2xl bg-[#fdfcf9] border-[1.5px] border-[#1f281a] shadow-2xl p-1.5 z-30 text-xs space-y-0.5">
+                      <button type="button" onClick={async () => { setShowChannelMore(false); await chatAPI.startStandup(activeChat._id); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left font-medium"><CheckSquare className="w-3.5 h-3.5 text-emerald-700" /> Start Daily Standup</button>
+                      <button type="button" onClick={() => { setShowMeetingNotes(true); setShowChannelMore(false); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left font-medium"><FileText className="w-3.5 h-3.5 text-[#f25c3b]" /> Meeting Notes</button>
+                      <button type="button" onClick={() => { setShowPollModal(true); setShowChannelMore(false); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left font-medium"><BarChart2 className="w-3.5 h-3.5 text-[#f25c3b]" /> Create Poll / Quiz</button>
+                      <button type="button" onClick={() => { setShowMemeModal(true); setShowChannelMore(false); }} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left font-medium"><Laugh className="w-3.5 h-3.5 text-[#f25c3b]" /> Create Meme</button>
+                      <label className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[#f1fa9c] text-left font-medium cursor-pointer">
+                        <Music className="w-3.5 h-3.5 text-emerald-700" /> Upload &amp; Play Audio
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            setShowChannelMore(false);
+                            const r = await uploadWithProgress(f);
+                            const url = resolveMediaUrl(r.data.attachment.url);
+                            setIslandMedia({ kind: 'audio', title: f.name, sender: activeMeta.title, url });
+                            if (canPost) await chatAPI.sendMessage(activeChat._id, `🎵 Now Playing: ${f.name}`, null, [r.data.attachment]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1364,15 +1420,7 @@ export default function App() {
                                 : att.kind === 'audio' ? (
                                   <div className="space-y-1">
                                     <div className="flex items-center gap-1.5">
-                                      <audio
-                                        controls
-                                        src={resolveMediaUrl(att.url)}
-                                        onPlay={(e) => {
-                                          e.currentTarget.pause();
-                                          setIslandMedia({ kind: 'audio', title: att.name || 'Voice Note', sender: msg.sender?.displayName || 'User', url: resolveMediaUrl(att.url) });
-                                        }}
-                                        className="h-9 max-w-[200px]"
-                                      />
+                                      <VoicePlayer src={resolveMediaUrl(att.url)} />
                                       <button
                                         type="button"
                                         onClick={() => downloadMediaFile(resolveMediaUrl(att.url), att.name || `voice_${idx}.webm`)}
@@ -1448,6 +1496,9 @@ export default function App() {
                           {msg.partyGame?.kind && (
                             <PartyGameCard chatId={activeChat._id} messageId={msg._id} partyGame={msg.partyGame} currentUserId={user.id} />
                           )}
+                          {msg.standup?.title && (
+                            <StandupCard chatId={activeChat._id} messageId={msg._id} standup={msg.standup} currentUserId={user.id} />
+                          )}
 
                           {displayText && <div className="whitespace-pre-wrap break-words">{renderFormattedText(displayText)}</div>}
                           {translatedMap[msg._id] && (
@@ -1489,7 +1540,7 @@ export default function App() {
                       {!msg.isDeleted && (
                         <div data-popover-root="true" className={`opacity-0 group-hover:opacity-100 absolute -top-5 ${isMine ? 'right-2' : 'left-2'} flex items-center gap-0.5 px-2 py-1 rounded-full ${theme.panelBg} ${theme.textPrimary} border-[1.5px] border-[#1f281a] shadow-lg z-20 transition-opacity`}>
                           {QUICK_EMOJIS.slice(0, 3).map((em) => (
-                            <button key={em} onClick={() => chatAPI.reactMessage(activeChat._id, msg._id, em)} className="w-6 h-6 rounded-full flex items-center justify-center text-sm hover:bg-[#f1fa9c] hover:scale-110 transition">{em}</button>
+                            <button key={em} onClick={() => handleQuickReact(msg._id, em)} className="w-6 h-6 rounded-full flex items-center justify-center text-sm hover:bg-[#f1fa9c] hover:scale-110 transition">{em}</button>
                           ))}
                           <button
                             onClick={() => setReactPickerMsgId(reactPickerMsgId === msg._id ? null : msg._id)}
@@ -1509,7 +1560,7 @@ export default function App() {
                                 {['👍','❤️','😂','😮','😢','🔥','🎉','👏','🙏','💯','🤩','😎','🥳','🤔','😅','🤯','😭','😡','👀','✨','🚀','💪','🤝','🫶','💐','☕','🎵','⚡'].map((em) => (
                                   <button
                                     key={em}
-                                    onClick={() => { chatAPI.reactMessage(activeChat._id, msg._id, em); setReactPickerMsgId(null); }}
+                                    onClick={() => { handleQuickReact(msg._id, em); setReactPickerMsgId(null); }}
                                     className="text-lg p-1 rounded-lg hover:bg-[#f1fa9c] transition"
                                   >
                                     {em}
@@ -1525,7 +1576,7 @@ export default function App() {
                               <button onClick={() => { setThreadParent(msg); setOpenMsgMenuId(null); }} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-[#f1fa9c] font-medium text-left"><MessageCircle className="w-3.5 h-3.5 text-[#1f281a]" /> Thread</button>
                               <button onClick={() => { setForwardMsg(msg); setOpenMsgMenuId(null); }} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-[#f1fa9c] font-medium text-left"><Forward className="w-3.5 h-3.5 text-emerald-700" /> Forward</button>
                               {isMine && <button onClick={() => { setEditingMsg(msg); setDraft(displayText || ''); setOpenMsgMenuId(null); }} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-[#f1fa9c] font-medium text-left"><Pencil className="w-3.5 h-3.5 text-amber-600" /> Edit</button>}
-                              {isMine && <button onClick={() => { chatAPI.deleteMessage(activeChat._id, msg._id); triggerIslandEvent('delete', 'Message Deleted'); setOpenMsgMenuId(null); }} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-rose-100 text-rose-600 font-medium text-left"><Trash2 className="w-3.5 h-3.5" /> Delete</button>}
+                              {isMine && <button onClick={() => { handleQuickDelete(msg._id); setOpenMsgMenuId(null); }} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-rose-100 text-rose-600 font-medium text-left"><Trash2 className="w-3.5 h-3.5" /> Delete</button>}
                             </div>
                           )}
                         </div>
@@ -1538,7 +1589,7 @@ export default function App() {
                           return (
                             <button
                               key={r.emoji}
-                              onClick={() => chatAPI.reactMessage(activeChat._id, msg._id, r.emoji)}
+                              onClick={() => handleQuickReact(msg._id, r.emoji)}
                               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border-[1.5px] transition hover:scale-105 shadow-sm ${
                                 iReacted
                                   ? 'bg-[#f1fa9c] border-[#1f281a] text-[#181b15]'
@@ -1730,18 +1781,30 @@ export default function App() {
 
                 <input ref={fileInputRef} type="file" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setUploading(true); try { const r = await uploadWithProgress(f); setPendingAttachments((p) => [...p, r.data.attachment]); } finally { setUploading(false); } } e.target.value = ''; }} />
 
-                <div className="relative flex items-center gap-1.5">
+                <div className="relative flex items-center gap-1">
                   <button type="button" onClick={() => setShowComposerMenu((v) => !v)} className="w-7 h-7 rounded-full bg-[#1f281a] text-white flex items-center justify-center hover:opacity-85 transition" title="More Tools">
                     <Plus className="w-4 h-4" />
                   </button>
                   <button type="button" onClick={() => fileInputRef.current?.click()} className={`p-1.5 rounded-lg ${theme.textSecondary} hover:bg-black/5`} title="Attach File"><Paperclip className="w-[18px] h-[18px]" /></button>
-                  <button type="button" onClick={() => setShowLocalGallery(true)} className={`p-1.5 rounded-lg ${theme.textSecondary} hover:bg-black/5`} title="Local Folder Photos"><ImageIcon className="w-[18px] h-[18px]" /></button>
                   <button type="button" onClick={() => setShowCameraModal(true)} className={`p-1.5 rounded-lg ${theme.textSecondary} hover:bg-black/5`} title="Camera Click / Sticker"><Camera className="w-[18px] h-[18px]" /></button>
                   {showComposerMenu && (
                     <div className={`absolute bottom-14 left-0 w-52 rounded-2xl ${theme.panelBg} border-[1.5px] border-[#1f281a] shadow-2xl p-1.5 z-30 text-xs space-y-0.5`}>
+                      <button type="button" onClick={() => { setShowLocalGallery(true); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><ImageIcon className="w-4 h-4 text-[#f25c3b]" /> Local Folder Photos</button>
                       <button type="button" onClick={() => { setShowPollModal(true); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><BarChart2 className="w-4 h-4 text-[#f25c3b]" /> Create Poll / Quiz</button>
                       <button type="button" onClick={() => { chatAPI.sendMessage(activeChat._id, '', null, [], { game: { kind: 'tictactoe', board: Array(9).fill(''), turn: 'X', playerX: user.id } }); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><Gamepad2 className="w-4 h-4 text-emerald-600" /> Play Tic-Tac-Toe</button>
-                      <button type="button" onClick={() => { setShowSchedulePicker((v) => !v); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><Clock className="w-4 h-4 text-[#f25c3b]" /> Schedule Message</button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setShowComposerMenu(false);
+                          setShowSchedulePicker((v) => !v);
+                          const r = await chatAPI.getScheduled(activeChat._id).catch(() => ({ data: { scheduled: [] } }));
+                          setScheduledList(r.data?.scheduled || []);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"
+                      >
+                        <Clock className="w-4 h-4 text-[#f25c3b]" /> Schedule Message
+                      </button>
+                      <button type="button" onClick={async () => { setShowComposerMenu(false); await chatAPI.startStandup(activeChat._id); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><CheckSquare className="w-4 h-4 text-emerald-700" /> Daily Standup Check-In</button>
                       <button type="button" onClick={() => { setShowMeetingNotes(true); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><FileText className="w-4 h-4 text-[#1f281a]" /> Meeting Notes → Tasks</button>
                       <button type="button" onClick={() => { setShowEventsModal(true); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><Calendar className="w-4 h-4 text-emerald-700" /> Schedule Team Event</button>
                       <button type="button" onClick={() => { setShowMemeModal(true); setShowComposerMenu(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/5 text-left"><Laugh className="w-4 h-4 text-[#f25c3b]" /> Create Meme</button>
@@ -1762,21 +1825,6 @@ export default function App() {
                   <button type="button" onClick={() => setShowComposerEmoji(!showComposerEmoji)} className={`${theme.textSecondary} hover:opacity-80`} title="Emojis & GIFs"><Smile className="w-[18px] h-[18px]" /></button>
                 </div>
                 <button type="button" onClick={async () => { if (recording) { mediaRecorderRef.current?.stop(); setRecording(false); } else { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); const rec = new MediaRecorder(s); audioChunksRef.current = []; rec.ondataavailable = (ev) => ev.data.size && audioChunksRef.current.push(ev.data); rec.onstop = () => { s.getTracks().forEach((t) => t.stop()); const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' }); const f = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' }); setRecordedAudio({ file: f, url: URL.createObjectURL(blob) }); }; mediaRecorderRef.current = rec; rec.start(); setRecording(true); } }} className={`p-2.5 rounded-xl transition ${recording ? 'bg-rose-600 text-white animate-pulse' : `${theme.textSecondary} hover:bg-black/5`}`} title={recording ? 'Stop Recording' : 'Record Voice Note'}>{recording ? <Square className="w-5 h-5" /> : <Mic className="w-5 h-5" />}</button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const next = !showSchedulePicker;
-                    setShowSchedulePicker(next);
-                    if (next) {
-                      const r = await chatAPI.getScheduled(activeChat._id).catch(() => ({ data: { scheduled: [] } }));
-                      setScheduledList(r.data?.scheduled || []);
-                    }
-                  }}
-                  className={`p-2.5 rounded-xl transition ${showSchedulePicker ? 'bg-[#f1fa9c] text-[#181b15]' : `${theme.textSecondary} hover:bg-black/5`}`}
-                  title="Schedule Message (Send Later)"
-                >
-                  <Clock className="w-5 h-5" />
-                </button>
                 <button type="submit" className={`p-2.5 ${theme.accentBg} text-white rounded-xl transition`}><Send className="w-5 h-5" /></button>
               </form>
             )}
@@ -1905,6 +1953,30 @@ export default function App() {
             </div>
           </div>
 
+          {/* GitHub / Deploy Webhooks (Channels & Groups) */}
+          {(activeChat.isChannel || activeChat.isGroup) && isGroupAdmin && (
+            <div className="p-3 rounded-2xl bg-[#f4f1ea] border border-[#1f281a]/25 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold">GitHub / Deploy Webhook</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await chatAPI.generateWebhook(activeChat._id);
+                    const url = `${BACKEND_URL}/api/webhooks/${r.data.webhookToken}`;
+                    await navigator.clipboard.writeText(url);
+                    showToast('Webhook URL copied!');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#1f281a] text-[#f1fa9c] text-[10px] font-bold hover:opacity-90"
+                >
+                  Copy URL
+                </button>
+              </div>
+              <p className="text-[10.5px] text-[#6c7065]">
+                Paste into GitHub or Render webhooks to post PRs, pushes &amp; deploy alerts here.
+              </p>
+            </div>
+          )}
+
           {/* Media Grid */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -1991,7 +2063,7 @@ export default function App() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                downloadMediaFile(lightboxUrl, `pulselink_${Date.now()}.png`);
+                downloadMediaFile(lightboxUrl, `sparkroom_${Date.now()}.png`);
               }}
               className="px-4 py-2 rounded-xl bg-white text-[#181b15] text-xs font-bold flex items-center gap-1.5 shadow-lg"
             >
@@ -2085,5 +2157,6 @@ export default function App() {
       )}
       {settingsModalTab && <SettingsModal initialTab={settingsModalTab} user={user} themeId={themeId} onChangeTheme={(id) => { setThemeId(id); localStorage.setItem('pulselink_theme_v3', id); }} wallpaperId={wallpaperId} onChangeWallpaper={(w) => { setWallpaperId(w); localStorage.setItem('pulselink_wallpaper', w); }} customWallpaper={customWallpaper} onChangeCustomWallpaper={(url) => { setCustomWallpaper(url); localStorage.setItem('pulselink_custom_wallpaper', url || ''); if (url) { setWallpaperId('custom'); localStorage.setItem('pulselink_wallpaper', 'custom'); } else { setWallpaperId('clean'); localStorage.setItem('pulselink_wallpaper', 'clean'); } }} fontId={fontId} onChangeFont={(f) => { setFontId(f); localStorage.setItem('pulselink_font', f); }} savedPin={savedPin} onSavePin={(p) => { setSavedPin(p); localStorage.setItem('pulselink_pin', p); }} soundId={soundId} onChangeSound={(s) => { setSoundId(s); localStorage.setItem('pulselink_sound', s); }} dndEnabled={dndEnabled} onToggleDnd={() => { const n = !dndEnabled; setDndEnabled(n); localStorage.setItem('pulselink_dnd', String(n)); }} accounts={accounts} onSwitchAccount={(acc) => { localStorage.setItem('telechat_token', acc.token); setToken(acc.token); setUser(acc.user); setSettingsModalTab(null); }} onAddAccount={() => { setSettingsModalTab(null); setAddingAccount(true); }} onClose={() => setSettingsModalTab(null)} onUserUpdated={setUser} />}
     </div>
+    </React.Suspense>
   );
 }

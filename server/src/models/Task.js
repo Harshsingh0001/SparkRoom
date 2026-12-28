@@ -10,6 +10,15 @@ const subtaskSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const commentSchema = new mongoose.Schema(
+  {
+    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    text: { type: String, required: true, trim: true, maxlength: 1000 },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const taskSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 140 },
@@ -19,9 +28,12 @@ const taskSchema = new mongoose.Schema(
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     assignees: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     subtasks: [subtaskSchema],
+    comments: [commentSchema],
     status: { type: String, enum: ['todo', 'in_progress', 'done'], default: 'todo' },
     priority: { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
     dueDate: { type: Date, default: null },
+    reminded1h: { type: Boolean, default: false },
+    remindedOverdue: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

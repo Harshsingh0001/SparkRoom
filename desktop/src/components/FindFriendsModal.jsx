@@ -68,7 +68,7 @@ export default function FindFriendsModal({ onClose, incomingRequests, friends, o
 
   const handleJoinInvite = async (e) => {
     e.preventDefault();
-    const cleaned = inviteCode.trim().replace(/^pulselink:\/\/join\//i, '');
+    const cleaned = inviteCode.trim().replace(/^(pulselink|sparkroom):\/\/join\//i, '');
     if (!cleaned) return;
     try {
       const res = await chatAPI.joinByInvite(cleaned);
@@ -218,7 +218,7 @@ export default function FindFriendsModal({ onClose, incomingRequests, friends, o
 
           {tab === 'join' && (
             <form onSubmit={handleJoinInvite} className="space-y-4">
-              <input type="text" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="Invite code or pulselink://join/..." className="w-full px-3.5 py-2.5 bg-white border border-[#1f281a]/40 rounded-xl text-sm" />
+              <input type="text" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="Invite code or sparkroom://join/..." className="w-full px-3.5 py-2.5 bg-white border border-[#1f281a]/40 rounded-xl text-sm" />
               <button type="submit" className="w-full py-2.5 bg-[#f25c3b] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-1.5"><Link2 className="w-4 h-4" /> Join</button>
             </form>
           )}

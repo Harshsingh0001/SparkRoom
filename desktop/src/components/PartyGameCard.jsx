@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Music, Dices, Link2, UserPlus, Trophy, ArrowRight, Film, HelpCircle, PenTool, Hash, Eraser } from 'lucide-react';
+import { Sparkles, Music, Dices, Link2, UserPlus, Trophy, ArrowRight, Film, HelpCircle, PenTool, Hash, Eraser, Maximize2, X } from 'lucide-react';
 import { chatAPI } from '../services/api';
 
 const TRUTHS = [
@@ -45,6 +45,12 @@ const CHARADES = [
   { clue: '🧙‍♂️⚡🦉', answer: 'Harry Potter' },
   { clue: '🦇🌃🃏', answer: 'The Dark Knight' },
   { clue: '🤖🌍🚀', answer: 'WALL-E' },
+  { clue: '❄️👸⛄', answer: 'Frozen' },
+  { clue: '🦖🌴🚙', answer: 'Jurassic Park' },
+  { clue: '🐠🔍🌊', answer: 'Finding Nemo' },
+  { clue: '🏴‍☠️⚓🦜', answer: 'Pirates of the Caribbean' },
+  { clue: '🚀👨🏽‍🚀🪐', answer: 'Interstellar' },
+  { clue: '👻🚫🔫', answer: 'Ghostbusters' },
 ];
 
 const TRIVIA = [
@@ -53,18 +59,31 @@ const TRIVIA = [
   { q: 'Which animal is the largest mammal on Earth?', a: 'Blue Whale' },
   { q: 'In what year did the first iPhone launch?', a: '2007' },
   { q: 'Which gas do plants absorb from the atmosphere?', a: 'Carbon Dioxide' },
+  { q: 'What is the capital of Japan?', a: 'Tokyo' },
+  { q: 'Which programming language shares its name with a snake?', a: 'Python' },
+  { q: 'How many continents are there on Earth?', a: '7' },
+  { q: 'Which element has the chemical symbol Au?', a: 'Gold' },
+  { q: 'What is the fastest land animal?', a: 'Cheetah' },
+  { q: 'Which company created React?', a: 'Meta' },
+  { q: 'What is the boiling point of water in Celsius?', a: '100' },
 ];
 
-const PICTIONARY_WORDS = ['Laptop', 'Rocket', 'Coffee', 'Server', 'Database', 'Bug', 'Cloud', 'Keyboard'];
+const PICTIONARY_WORDS = ['Laptop', 'Rocket', 'Coffee', 'Server', 'Database', 'Bug', 'Cloud', 'Keyboard', 'Pizza', 'Guitar', 'Castle', 'Bicycle'];
 
 export default function PartyGameCard({ chatId, messageId, partyGame, currentUserId }) {
   const [wordInput, setWordInput] = useState('');
+  const [guessInput, setGuessInput] = useState('');
+  const [errorTip, setErrorTip] = useState('');
   const [customChoice, setCustomChoice] = useState('Truth');
   const [customPrompt, setCustomPrompt] = useState('');
   const [wheelAngle, setWheelAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [turnSec, setTurnSec] = useState(25);
   const [penColor, setPenColor] = useState('#1f281a');
+  const [penSize, setPenSize] = useState(3);
+  const [picSec, setPicSec] = useState(60);
+  const [picExpanded, setPicExpanded] = useState(false);
   const [bingoCard] = useState(() => {
     const nums = new Set();
     while (nums.size < 9) nums.add(Math.floor(Math.random() * 75) + 1);
@@ -94,22 +113,53 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
 
   const act = (action, payload = {}) => chatAPI.partyGameAction(chatId, messageId, action, payload).catch(() => {});
 
+  useEffect(() => {
+    setTurnSec(25);
+    setPicSec(60);
+    setErrorTip('');
+  }, [partyGame?.round, partyGame?.currentTurnIdx]);
+
+  useEffect(() => {
+    if (!['word_chain', 'truth_dare', 'pictionary'].includes(partyGame?.kind)) return;
+    const iv = setInterval(() => {
+      setTurnSec((s) => (s > 0 ? s - 1 : 0));
+      setPicSec((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(iv);
+  }, [partyGame?.kind]);
+
   const submitWordOrSong = (e) => {
     e.preventDefault();
     const clean = wordInput.trim();
     if (!clean) return;
+    const required = (partyGame.letter || 'A').toUpperCase();
+    const firstChar = clean.replace(/[^a-zA-Z]/g, '').slice(0, 1).toUpperCase();
+    if (firstChar && firstChar !== required) {
+      setErrorTip(`Must start with "${required}"!`);
+      return;
+    }
+    if ((partyGame.usedWords || []).includes(clean.toLowerCase())) {
+      setErrorTip('Already used! Try another.');
+      return;
+    }
+    setErrorTip('');
     const lastChar = clean.replace(/[^a-zA-Z]/g, '').slice(-1).toUpperCase() || 'A';
     act('next_turn', { word: clean, letter: lastChar });
-    act('score', { playerId: currentPlayer?.id || String(currentUserId) });
+    act('score', { playerId: currentPlayer?.id || String(currentUserId), delta: 1 });
     setWordInput('');
   };
 
   return (
-    <div className="p-3.5 rounded-2xl bg-[#fdfcf9] border-[1.5px] border-[#1f281a] space-y-3 min-w-[260px] max-w-[340px] text-[#181b15]">
+    <div
+      className={`rounded-2xl bg-[#fdfcf9] border-[1.5px] border-[#1f281a] space-y-3 text-[#181b15] transition-all ${
+        picExpanded
+          ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-2xl p-5 shadow-2xl ring-4 ring-black/20'
+          : 'p-3.5 min-w-[260px] max-w-[340px]'
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold flex items-center gap-1.5">
           {partyGame.kind === 'truth_dare' && <><Dices className="w-4 h-4 text-[#f25c3b]" /> Truth &amp; Dare</>}
-          {partyGame.kind === 'antakshree' && <><Music className="w-4 h-4 text-[#f25c3b]" /> Antakshree Singing</>}
           {partyGame.kind === 'word_chain' && <><Link2 className="w-4 h-4 text-[#f25c3b]" /> Word Chain</>}
           {partyGame.kind === 'emoji_charades' && <><Film className="w-4 h-4 text-[#f25c3b]" /> Emoji Charades</>}
           {partyGame.kind === 'trivia' && <><HelpCircle className="w-4 h-4 text-[#f25c3b]" /> Rapid Trivia</>}
@@ -120,6 +170,12 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           {players.length} Players · R{partyGame.round || 1}
         </span>
       </div>
+
+      {partyGame.lastWinner && (
+        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-100 border border-emerald-500 text-emerald-900 text-[11px] font-bold text-center">
+          {partyGame.lastWinner}
+        </div>
+      )}
 
       {/* Players Strip */}
       <div className="flex flex-wrap gap-1">
@@ -145,55 +201,55 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
         )}
       </div>
 
-      {/* Truth & Dare Body with Rolling Wheel */}
+      {/* Truth & Dare Body with Rolling Truth/Dare Wheel */}
       {partyGame.kind === 'truth_dare' && (() => {
-        const wheelList = players.length > 0 ? players : [{ id: '0', name: 'Player' }];
-        const sliceDeg = 360 / wheelList.length;
-        const palette = ['#f1fa9c', '#f25c3b', '#1f281a', '#fde68a', '#fb7185', '#a7f3d0'];
-        const gradStops = wheelList
-          .map((_, idx) => `${palette[idx % palette.length]} ${idx * sliceDeg}deg ${(idx + 1) * sliceDeg}deg`)
+        const wheelSlices = ['Truth', 'Dare', 'Truth', 'Dare', 'Truth', 'Dare'];
+        const sliceDeg = 360 / wheelSlices.length;
+        const gradStops = wheelSlices
+          .map((s, idx) => `${s === 'Truth' ? '#f1fa9c' : '#f25c3b'} ${idx * sliceDeg}deg ${(idx + 1) * sliceDeg}deg`)
           .join(', ');
 
         const handleSpinWheel = () => {
           if (spinning) return;
           setSpinning(true);
-          const targetIdx = Math.floor(Math.random() * wheelList.length);
-          const targetCenter = targetIdx * sliceDeg + sliceDeg / 2;
+          const sliceIdx = Math.floor(Math.random() * wheelSlices.length);
+          const targetCenter = sliceIdx * sliceDeg + sliceDeg / 2;
           const extraTurns = 360 * 5;
           const nextAngle = wheelAngle - (wheelAngle % 360) + extraTurns + (360 - targetCenter);
           setWheelAngle(nextAngle);
           setTimeout(() => {
-            const pickTruth = Math.random() < 0.5;
-            const choice = pickTruth ? 'Truth' : 'Dare';
-            const pool = pickTruth ? TRUTHS : DARES;
+            const choice = wheelSlices[sliceIdx];
+            const pool = choice === 'Truth' ? TRUTHS : DARES;
             const prompt = pool[Math.floor(Math.random() * pool.length)];
-            act('spin', { targetIdx, choice, prompt });
+            act('spin', { targetIdx: partyGame.currentTurnIdx || 0, choice, prompt });
             setSpinning(false);
           }, 2100);
         };
 
         return (
         <div className="space-y-2.5">
-          {/* Rolling Wheel */}
+          {/* Rolling Truth or Dare Wheel */}
           <div className="flex flex-col items-center py-1">
-            <div className="text-[#f25c3b] text-xs font-black leading-none mb-0.5">▼</div>
+            <div className="text-[#1f281a] text-xs font-black leading-none mb-0.5">▼</div>
             <div
-              className="relative w-28 h-28 rounded-full border-[3px] border-[#1f281a] shadow-md flex items-center justify-center overflow-hidden"
+              className="relative w-32 h-32 rounded-full border-[3px] border-[#1f281a] shadow-md flex items-center justify-center overflow-hidden"
               style={{
                 background: `conic-gradient(${gradStops})`,
                 transform: `rotate(${wheelAngle}deg)`,
                 transition: spinning ? 'transform 2.1s cubic-bezier(0.17, 0.67, 0.12, 0.99)' : 'none',
               }}
             >
-              {wheelList.map((p, idx) => {
+              {wheelSlices.map((label, idx) => {
                 const rot = idx * sliceDeg + sliceDeg / 2;
                 return (
                   <span
-                    key={p.id}
-                    style={{ transform: `rotate(${rot}deg) translateY(-34px)` }}
-                    className="absolute text-[8.5px] font-extrabold text-[#181b15] bg-white/85 px-1 rounded max-w-[44px] truncate"
+                    key={idx}
+                    style={{ transform: `rotate(${rot}deg) translateY(-40px)` }}
+                    className={`absolute text-[8.5px] font-black uppercase tracking-wider px-1 rounded ${
+                      label === 'Truth' ? 'text-[#181b15]' : 'text-white'
+                    }`}
                   >
-                    {p.name.split(' ')[0]}
+                    {label}
                   </span>
                 );
               })}
@@ -201,7 +257,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
                 type="button"
                 onClick={handleSpinWheel}
                 disabled={spinning}
-                className="relative z-10 w-9 h-9 rounded-full bg-[#1f281a] text-[#f1fa9c] text-[9px] font-black border-2 border-white shadow flex items-center justify-center hover:scale-105"
+                className="relative z-10 w-10 h-10 rounded-full bg-[#1f281a] text-[#f1fa9c] text-[9px] font-black border-2 border-white shadow flex items-center justify-center hover:scale-105"
               >
                 {spinning ? '...' : 'SPIN'}
               </button>
@@ -209,8 +265,29 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           </div>
 
           <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 text-xs">
-            <div className="text-[10px] text-[#6c7065] uppercase font-bold">Current Turn</div>
-            <div className="font-bold text-sm mt-0.5">{currentPlayer?.name || 'Spin to start!'}</div>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] text-[#6c7065] uppercase font-bold">Current Turn · <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span></div>
+                <div className="font-bold text-sm mt-0.5">{currentPlayer?.name || 'Anyone'}</div>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => act('score', { playerId: currentPlayer?.id || String(currentUserId), delta: -1 })}
+                  className="px-2 py-1 rounded-lg bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-bold"
+                  title="Chicken Out (-1)"
+                >
+                  Skip -1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => act('spin', { targetIdx: players.length > 0 ? Math.floor(Math.random() * players.length) : 0 })}
+                  className="px-2 py-1 rounded-lg bg-white border border-[#1f281a]/25 hover:bg-[#f1fa9c] text-[10px] font-bold"
+                >
+                  Next Person
+                </button>
+              </div>
+            </div>
             {partyGame.prompt && (
               <div className="mt-2 p-2 rounded-lg bg-white border border-[#1f281a]/20">
                 <span className="text-[10px] font-bold uppercase text-[#f25c3b]">{partyGame.choice}: </span>
@@ -220,7 +297,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           </div>
           <div className="grid grid-cols-4 gap-1.5">
             <button onClick={handleSpinWheel} disabled={spinning} className="py-1.5 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold flex items-center justify-center gap-1">
-              <Sparkles className="w-3 h-3" /> {spinning ? 'Spinning' : 'Spin'}
+              <Sparkles className="w-3 h-3" /> {spinning ? 'Spinning' : 'Spin T/D'}
             </button>
             <button onClick={() => act('pick_prompt', { choice: 'Truth', prompt: TRUTHS[Math.floor(Math.random() * TRUTHS.length)] })} className="py-1.5 rounded-lg bg-[#f1fa9c] border border-[#1f281a] text-[11px] font-semibold">
               Truth
@@ -265,9 +342,22 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
         );
       })()}
 
-      {/* Pictionary Live Whiteboard */}
+      {/* Pictionary / Skribbl-style Live Whiteboard */}
       {partyGame.kind === 'pictionary' && (() => {
         const word = PICTIONARY_WORDS[(partyGame.round || 1) % PICTIONARY_WORDS.length];
+        const isDrawer = !currentPlayer || currentPlayer.id === String(currentUserId);
+        // Skribbl-style missing letter hint: reveals 1st letter at <=45s and last letter at <=20s
+        const maskedWord = word
+          .split('')
+          .map((ch, idx) => {
+            if (ch === ' ') return '  ';
+            if (idx === 0 && picSec <= 45) return ch.toUpperCase();
+            if (idx === word.length - 1 && picSec <= 20) return ch.toUpperCase();
+            if (idx === Math.floor(word.length / 2) && picSec <= 10) return ch.toUpperCase();
+            return '_';
+          })
+          .join(' ');
+
         const getPos = (e) => {
           const rect = canvasRef.current.getBoundingClientRect();
           return { x: ((e.clientX - rect.left) / rect.width) * 280, y: ((e.clientY - rect.top) / rect.height) * 160 };
@@ -275,35 +365,80 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
         const syncCanvas = () => {
           if (canvasRef.current) act('draw', { drawingDataUrl: canvasRef.current.toDataURL('image/png') });
         };
+        const submitPicGuess = (e) => {
+          e.preventDefault();
+          const raw = guessInput.trim();
+          const g = raw.toLowerCase();
+          if (!g) return;
+          setGuessInput('');
+          if (g === word.toLowerCase()) {
+            setErrorTip('');
+            const pts = picSec >= 40 ? 3 : picSec >= 20 ? 2 : 1;
+            act('guess_win', { points: pts, drawerId: currentPlayer?.id, banner: `🎨 Guessed "${word}" (+${pts} pts)!` });
+          } else {
+            act('guess_log', { word: raw });
+          }
+        };
         return (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-bold text-[#6c7065]">
-                Word: {revealed ? <span className="text-[#f25c3b]">{word}</span> : '••••••'}
-              </span>
-              <div className="flex items-center gap-1">
-                {['#1f281a', '#f25c3b', '#2563eb', '#16a34a'].map((c) => (
-                  <button key={c} type="button" onClick={() => setPenColor(c)} className={`w-4 h-4 rounded-full border ${penColor === c ? 'ring-2 ring-[#f1fa9c]' : ''}`} style={{ backgroundColor: c }} />
-                ))}
+            {/* Skribbl Top Word Hint Bar */}
+            <div className="px-3 py-2 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/25 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[9.5px] font-bold uppercase text-[#6c7065]">
+                  {isDrawer ? 'Your Secret Word' : `Guess the Word (${word.length} letters)`}
+                </div>
+                <div className="font-mono font-black text-sm tracking-widest text-[#181b15]">
+                  {isDrawer ? word.toUpperCase() : maskedWord}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className={`px-2 py-1 rounded-lg font-mono text-xs font-black border ${picSec <= 10 ? 'bg-rose-100 border-rose-400 text-rose-700' : 'bg-[#f1fa9c] border-[#1f281a] text-[#181b15]'}`}>
+                  {picSec}s
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const ctx = canvasRef.current?.getContext('2d');
-                    ctx?.clearRect(0, 0, 280, 160);
-                    syncCanvas();
-                  }}
-                  className="p-1 rounded bg-[#f4f1ea] border border-[#1f281a]/25"
-                  title="Clear Board"
+                  onClick={() => setPicExpanded((v) => !v)}
+                  className="p-1.5 rounded-lg bg-white border border-[#1f281a]/25 hover:bg-[#f1fa9c]"
+                  title={picExpanded ? 'Shrink Board' : 'Larger Drawing Board'}
                 >
-                  <Eraser className="w-3 h-3" />
+                  {picExpanded ? <X className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
+
+            {isDrawer && (
+              <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center gap-1">
+                  {['#1f281a', '#f25c3b', '#2563eb', '#16a34a', '#eab308', '#9333ea'].map((c) => (
+                    <button key={c} type="button" onClick={() => setPenColor(c)} className={`w-4 h-4 rounded-full border ${penColor === c ? 'ring-2 ring-[#f1fa9c]' : ''}`} style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  {[{ s: 2, l: 'S' }, { s: 4, l: 'M' }, { s: 7, l: 'L' }].map((b) => (
+                    <button key={b.l} type="button" onClick={() => setPenSize(b.s)} className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${penSize === b.s ? 'bg-[#1f281a] text-[#f1fa9c]' : 'bg-white border-[#1f281a]/25'}`}>{b.l}</button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ctx = canvasRef.current?.getContext('2d');
+                      ctx?.clearRect(0, 0, 280, 160);
+                      syncCanvas();
+                    }}
+                    className="p-1 rounded bg-[#f4f1ea] border border-[#1f281a]/25"
+                    title="Clear Board"
+                  >
+                    <Eraser className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             <canvas
               ref={canvasRef}
               width={280}
               height={160}
               onMouseDown={(e) => {
+                if (!isDrawer) return;
                 drawingRef.current = true;
                 const ctx = canvasRef.current.getContext('2d');
                 const p = getPos(e);
@@ -311,25 +446,37 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
                 ctx.moveTo(p.x, p.y);
               }}
               onMouseMove={(e) => {
-                if (!drawingRef.current) return;
+                if (!isDrawer || !drawingRef.current) return;
                 const ctx = canvasRef.current.getContext('2d');
                 const p = getPos(e);
                 ctx.strokeStyle = penColor;
-                ctx.lineWidth = 3;
+                ctx.lineWidth = penSize;
                 ctx.lineCap = 'round';
                 ctx.lineTo(p.x, p.y);
                 ctx.stroke();
               }}
-              onMouseUp={() => { if (drawingRef.current) { drawingRef.current = false; syncCanvas(); } }}
-              onMouseLeave={() => { if (drawingRef.current) { drawingRef.current = false; syncCanvas(); } }}
-              className="w-full h-40 rounded-xl bg-white border-[1.5px] border-[#1f281a]/40 cursor-crosshair"
+              onMouseUp={() => { if (isDrawer && drawingRef.current) { drawingRef.current = false; syncCanvas(); } }}
+              onMouseLeave={() => { if (isDrawer && drawingRef.current) { drawingRef.current = false; syncCanvas(); } }}
+              className={`w-full ${picExpanded ? 'h-80' : 'h-40'} rounded-xl bg-white border-[1.5px] border-[#1f281a]/40 ${isDrawer ? 'cursor-crosshair' : 'cursor-default'}`}
             />
+
+            {(partyGame.guesses || []).length > 0 && (
+              <div className="px-2.5 py-1.5 rounded-xl bg-[#f4f1ea] text-[10.5px] space-y-0.5 max-h-16 overflow-y-auto">
+                {partyGame.guesses.map((g, idx) => (
+                  <div key={idx} className="truncate"><strong>{g.name}:</strong> {g.text}</div>
+                ))}
+              </div>
+            )}
+
+            {!isDrawer && (
+              <form onSubmit={submitPicGuess} className="flex gap-1.5">
+                <input value={guessInput} onChange={(e) => setGuessInput(e.target.value)} placeholder="Type your guess..." className="flex-1 px-2.5 py-1.5 bg-[#f4f1ea] border border-[#1f281a]/30 rounded-lg text-xs focus:outline-none" />
+                <button type="submit" className="px-3 py-1.5 rounded-lg bg-[#f25c3b] text-white text-xs font-bold">Guess</button>
+              </form>
+            )}
             <div className="flex gap-1.5">
-              <button onClick={() => setRevealed((v) => !v)} className="flex-1 py-1 rounded-lg bg-[#f1fa9c] border border-[#1f281a] text-[11px] font-semibold">
-                {revealed ? 'Hide Word' : 'Show Secret Word'}
-              </button>
               <button onClick={() => { setRevealed(false); act('next_turn', {}); }} className="flex-1 py-1 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold">
-                Next Round
+                Skip / Next Drawer
               </button>
             </div>
           </div>
@@ -339,6 +486,8 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
       {/* Channel Bingo (10-15+ Players) */}
       {partyGame.kind === 'bingo' && (() => {
         const called = partyGame.calledNumbers || [];
+        const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+        const hasBingo = lines.some((ln) => ln.every((i) => called.includes(bingoCard[i])));
         return (
           <div className="space-y-2">
             <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 flex items-center justify-between">
@@ -346,9 +495,16 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
                 <div className="text-[10px] font-bold uppercase text-[#6c7065]">Last Number</div>
                 <div className="text-xl font-black text-[#f25c3b]">{partyGame.lastNumber || '—'}</div>
               </div>
-              <button onClick={() => act('draw_number')} className="px-3 py-1.5 rounded-xl bg-[#1f281a] text-white text-xs font-semibold">
-                Draw Number
-              </button>
+              <div className="flex items-center gap-1.5">
+                {hasBingo && (
+                  <button onClick={() => act('guess_win', { points: 5, banner: '🎉 BINGO! Winner (+5 pts)!' })} className="px-3 py-1.5 rounded-xl bg-[#f25c3b] text-white text-xs font-black animate-bounce">
+                    BINGO! (+5)
+                  </button>
+                )}
+                <button onClick={() => act('draw_number')} className="px-3 py-1.5 rounded-xl bg-[#1f281a] text-white text-xs font-semibold">
+                  Draw Number
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {bingoCard.map((n) => {
@@ -369,6 +525,20 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
       {(partyGame.kind === 'emoji_charades' || partyGame.kind === 'trivia') && (() => {
         const list = partyGame.kind === 'emoji_charades' ? CHARADES : TRIVIA;
         const item = list[(partyGame.round || 1) % list.length];
+        const correct = (partyGame.kind === 'emoji_charades' ? item.answer : item.a).toLowerCase();
+        const submitGuess = (e) => {
+          e.preventDefault();
+          const g = guessInput.trim().toLowerCase();
+          if (!g) return;
+          if (g === correct || (g.length >= 4 && correct.includes(g))) {
+            setErrorTip('');
+            setGuessInput('');
+            setRevealed(false);
+            act('guess_win', { points: 1, banner: `🏆 Correct! "${partyGame.kind === 'emoji_charades' ? item.answer : item.a}" (+1)` });
+          } else {
+            setErrorTip('Wrong guess — try again!');
+          }
+        };
         return (
           <div className="space-y-2">
             <div className="p-3 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 text-center space-y-1.5">
@@ -384,28 +554,30 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
                 </div>
               )}
             </div>
+            <form onSubmit={submitGuess} className="flex gap-1.5">
+              <input value={guessInput} onChange={(e) => setGuessInput(e.target.value)} placeholder="Type your answer..." className="flex-1 px-2.5 py-1.5 bg-[#f4f1ea] border border-[#1f281a]/30 rounded-lg text-xs focus:outline-none" />
+              <button type="submit" className="px-3 py-1.5 rounded-lg bg-[#f25c3b] text-white text-xs font-bold">Submit</button>
+            </form>
+            {errorTip && <div className="text-[10.5px] font-semibold text-rose-600">{errorTip}</div>}
             <div className="flex gap-1.5">
               <button onClick={() => setRevealed((v) => !v)} className="flex-1 py-1.5 rounded-lg bg-[#f1fa9c] border border-[#1f281a] text-[11px] font-semibold">
-                {revealed ? 'Hide Answer' : 'Reveal Answer'}
+                {revealed ? 'Hide Answer' : 'Give Up / Reveal'}
               </button>
-              <button onClick={() => { setRevealed(false); act('next_turn', {}); }} className="flex-1 py-1.5 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold">
-                Next Round
-              </button>
-              <button onClick={() => act('score', { playerId: String(currentUserId) })} className="px-2.5 py-1.5 rounded-lg bg-[#f25c3b] text-white text-[11px] font-semibold flex items-center gap-1">
-                <Trophy className="w-3 h-3" /> +1
+              <button onClick={() => { setRevealed(false); setErrorTip(''); act('next_turn', {}); }} className="flex-1 py-1.5 rounded-lg bg-[#1f281a] text-white text-[11px] font-semibold">
+                Skip Round
               </button>
             </div>
           </div>
         );
       })()}
 
-      {/* Antakshree & Word Chain Body */}
-      {(partyGame.kind === 'antakshree' || partyGame.kind === 'word_chain') && (
+      {/* Word Chain Body */}
+      {partyGame.kind === 'word_chain' && (
         <div className="space-y-2">
           <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 flex items-center justify-between">
             <div>
               <div className="text-[10px] text-[#6c7065] uppercase font-bold">
-                {partyGame.kind === 'antakshree' ? 'Sing Starting With' : 'Word Starting With'}
+                Word Starting With · <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span>
               </div>
               <div className="text-xs font-bold mt-0.5">
                 Turn: {currentPlayer?.name || 'Anyone'}
@@ -424,13 +596,14 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
               type="text"
               value={wordInput}
               onChange={(e) => setWordInput(e.target.value)}
-              placeholder={partyGame.kind === 'antakshree' ? 'Type song title...' : 'Type a word...'}
+              placeholder="Type a word..."
               className="flex-1 px-2.5 py-1.5 bg-[#f4f1ea] border border-[#1f281a]/30 rounded-lg text-xs focus:outline-none"
             />
             <button type="submit" className="px-2.5 py-1.5 rounded-lg bg-[#f25c3b] text-white text-xs font-semibold flex items-center gap-1">
               Go <ArrowRight className="w-3 h-3" />
             </button>
           </form>
+          {errorTip && <div className="text-[10.5px] font-semibold text-rose-600">{errorTip}</div>}
 
           <div className="flex gap-1.5">
             <button onClick={() => act('next_turn', { letter: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 26)] })} className="flex-1 py-1 rounded-lg bg-white border border-[#1f281a]/30 text-[11px] font-semibold hover:bg-[#f1fa9c]">

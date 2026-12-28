@@ -82,6 +82,7 @@ const messageSchema = new mongoose.Schema(
       playerO: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     },
     partyGame: { type: mongoose.Schema.Types.Mixed, default: null },
+    standup: { type: mongoose.Schema.Types.Mixed, default: null },
     stickerUrl: { type: String, default: null },
     linkPreview: {
       url: String,
@@ -102,5 +103,8 @@ const messageSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+messageSchema.index({ chatId: 1, parentMessageId: 1, createdAt: 1 });
+messageSchema.index({ chatId: 1, isDeleted: 1, readBy: 1 });
 
 export default mongoose.model('Message', messageSchema);

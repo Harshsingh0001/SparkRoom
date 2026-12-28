@@ -227,7 +227,6 @@ export default function HomeDashboard({
               {[
                 { id: 'tictactoe', title: 'Tic-Tac-Toe', sub: '2 Players', icon: Gamepad2 },
                 { id: 'truth_dare', title: 'Truth & Dare', sub: '2–15+ Players', icon: Dices },
-                { id: 'antakshree', title: 'Antakshree', sub: 'Singing · 2–15+P', icon: Music },
                 { id: 'word_chain', title: 'Word Chain', sub: 'Team · 2–15+P', icon: Link2 },
                 { id: 'emoji_charades', title: 'Emoji Charades', sub: 'Movies · 2–15+P', icon: Film },
                 { id: 'trivia', title: 'Rapid Trivia', sub: 'Team Quiz · 2–15+P', icon: HelpCircle },

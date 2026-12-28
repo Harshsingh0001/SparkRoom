@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom Telegram-inspired dark scrollbars */
+/* Custom Warm Sand scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -13,12 +13,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(31, 40, 26, 0.22);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(31, 40, 26, 0.38);
 }
 
 /* Dynamic Island Spring & Equalizer Animations */

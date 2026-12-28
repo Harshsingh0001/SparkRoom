@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
@@ -26,6 +27,7 @@ import User from './models/User.js';
 import Chat from './models/Chat.js';
 import Message from './models/Message.js';
 import ScheduledMessage from './models/ScheduledMessage.js';
+import Task from './models/Task.js';
 
 const PORT = Number(process.env.PORT || 5050);
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/telechat_desktop';
@@ -61,6 +63,7 @@ const storage = multer.diskStorage({
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
 
 const app = express();
+app.use(compression());
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 app.use('/uploads', express.static(uploadsDir));
@@ -137,6 +140,44 @@ app.use('/api/calls', callRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/admin/recovery', adminRecoveryRoutes);
+
+// Public GitHub / Deploy Webhook Receiver for Channels
+app.post('/api/webhooks/:token', async (req, res) => {
+  try {
+    const chat = await Chat.findOne({ webhookToken: req.params.token, deletedForAllAt: null });
+    if (!chat) return res.status(404).json({ success: false, message: 'Invalid webhook token.' });
+
+    const body = req.body || {};
+    const ghEvent = req.headers['x-github-event'];
+    let summary = '';
+    if (ghEvent === 'push' && body.repository) {
+      const commits = (body.commits || []).slice(0, 3).map((c) => `• ${c.message?.split('\n')[0]}`).join('\n');
+      summary = `🚀 **GitHub Push** to \`${body.repository.full_name}\` (${body.ref?.replace('refs/heads/', '') || 'main'}) by **${body.pusher?.name || 'dev'}**\n${commits}`;
+    } else if (ghEvent === 'pull_request' && body.pull_request) {
+      summary = `🔀 **PR ${body.action}** in \`${body.repository?.full_name || 'repo'}\`: **${body.pull_request.title}**\n${body.pull_request.html_url || ''}`;
+    } else {
+      const title = body.title || body.service?.name || 'Webhook Alert';
+      const text = body.text || body.message || body.status || JSON.stringify(body).slice(0, 240);
+      summary = `🔔 **${title}**\n${text}`;
+    }
+
+    const senderId = chat.admins?.[0] || chat.participants?.[0];
+    let msg = await Message.create({
+      chatId: chat._id,
+      sender: senderId,
+      text: summary.trim(),
+      deliveredTo: [senderId],
+      readBy: [senderId],
+    });
+    chat.lastMessage = msg._id;
+    await chat.save();
+    msg = await msg.populate('sender', 'displayName username avatarColor');
+    io.to(chat.participants.map((u) => `user:${u}`)).emit('message:new', { chatId: String(chat._id), message: msg });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 app.get('/admin-recovery', (_req, res) => {
   res.sendFile(path.resolve(process.cwd(), 'src', 'public', 'admin-recovery.html'));
@@ -351,6 +392,56 @@ async function dispatchScheduledMessages() {
   }
 }
 
+// Task Deadline Auto-Reminder Checker (runs every 60s)
+async function checkTaskDeadlines() {
+  try {
+    const now = new Date();
+    const in1h = new Date(now.getTime() + 60 * 60 * 1000);
+    const dueTasks = await Task.find({
+      status: { $ne: 'done' },
+      dueDate: { $ne: null, $lte: in1h },
+      $or: [{ reminded1h: false }, { remindedOverdue: false }],
+    });
+
+    for (const task of dueTasks) {
+      const isOverdue = task.dueDate <= now;
+      if (isOverdue && task.remindedOverdue) continue;
+      if (!isOverdue && task.reminded1h) continue;
+
+      if (isOverdue) task.remindedOverdue = true;
+      else task.reminded1h = true;
+      await task.save();
+
+      const targets = [...new Set([String(task.assignedTo), ...(task.assignees || []).map(String)])];
+      const label = isOverdue ? `Overdue Task: ${task.title}` : `Task due in <1h: ${task.title}`;
+      io.to(targets.map((id) => `user:${id}`)).emit('task:reminder', {
+        taskId: String(task._id),
+        title: task.title,
+        isOverdue,
+        chatId: task.chatId ? String(task.chatId) : null,
+        message: label,
+      });
+
+      if (task.chatId) {
+        const chat = await Chat.findById(task.chatId);
+        if (chat && !chat.deletedForAllAt) {
+          let msg = await Message.create({
+            chatId: chat._id,
+            sender: task.createdBy,
+            text: `⏰ **${label}**`,
+            deliveredTo: [task.createdBy],
+            readBy: [task.createdBy],
+          });
+          msg = await msg.populate('sender', 'displayName username avatarColor');
+          io.to(chat.participants.map((u) => `user:${u}`)).emit('message:new', { chatId: String(chat._id), message: msg });
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Task reminder error:', err.message);
+  }
+}
+
 mongoose
   .connect(MONGODB_URI)
   .then(() => {
@@ -358,6 +449,7 @@ mongoose
     runRetentionPurge();
     setInterval(runRetentionPurge, 15 * 60 * 1000);
     setInterval(dispatchScheduledMessages, 15 * 1000);
+    setInterval(checkTaskDeadlines, 60 * 1000);
     server.listen(PORT, () => console.log(`SparkRoom Server listening on http://localhost:${PORT}`));
   })
   .catch((err) => {
