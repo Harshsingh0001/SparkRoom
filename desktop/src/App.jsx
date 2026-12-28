@@ -6,7 +6,7 @@ import {
   Download, Phone, Video, Forward, Archive, BellOff, Lock, Ban, Shield, Copy,
   Megaphone, LogOut as LeaveIcon, BarChart2, Clock, MessageCircle, Headphones, Timer,
   FileDown, Command, Gamepad2, Bookmark, Image as ImageIcon, PhoneCall, Bell, Languages, MoreVertical, Plus,
-  Home, BookOpen, Calendar, MessageSquare, User as UserIcon, Star, CheckSquare, Camera, Sparkles, Laugh, Music,
+  Home, BookOpen, Calendar, MessageSquare, User as UserIcon, Star, CheckSquare, Camera, Sparkles, Laugh, Music, ArrowDownCircle,
 } from 'lucide-react';
 import { authAPI, userAPI, chatAPI, storyAPI, callAPI, eventAPI, taskAPI, BACKEND_URL } from './services/api';
 import { THEMES, FONTS } from './theme/themes';
@@ -914,6 +914,25 @@ export default function App() {
         </div>
 
         <div className="flex flex-col items-center gap-3">
+          {updateInfo && (
+            <button
+              onClick={() => {
+                if (updateInfo.status === 'ready') window.electronAPI?.installUpdate?.();
+                else showToast(updateInfo.status === 'downloading' ? `Downloading update (${updateInfo.percent || 0}%)...` : `Update v${updateInfo.version} downloading...`);
+              }}
+              className={`relative p-2.5 rounded-xl transition ${
+                updateInfo.status === 'ready'
+                  ? 'bg-[#f1fa9c] text-[#181b15] animate-pulse shadow-lg'
+                  : 'bg-white/10 text-[#f1fa9c]'
+              }`}
+              title={updateInfo.status === 'ready' ? `Restart & Update to v${updateInfo.version}` : `Downloading Update (${updateInfo.percent || 0}%)`}
+            >
+              <ArrowDownCircle className="w-5 h-5" strokeWidth={1.9} />
+              <span className="absolute -top-1.5 -right-1.5 px-1 rounded-full bg-[#f25c3b] text-white text-[9px] font-bold">
+                {updateInfo.status === 'ready' ? 'New' : `${updateInfo.percent || 0}%`}
+              </span>
+            </button>
+          )}
           <button onClick={handleLogout} className="p-2.5 rounded-xl text-slate-300 hover:text-[#f25c3b] hover:bg-white/10 transition" title="Sign Out"><LogOut className="w-4 h-4" strokeWidth={1.7} /></button>
         </div>
       </nav>

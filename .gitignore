@@ -5,6 +5,4 @@ uploads/
 private_archive/
 *.log
 config.bat
-.env
-.env.*
 !.env.example

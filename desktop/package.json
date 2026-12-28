@@ -1,16 +1,16 @@
 {
   "name": "sparkroom-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "SparkRoom",
   "description": "SparkRoom Desktop Chat & Team Workspace",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
-    "dev:vite": "vite --port 5180",
-    "dev": "concurrently \"npm run dev:vite\" \"wait-on http://localhost:5180 && electron .\"",
-    "build": "vite build",
-    "start": "vite build && electron .",
+    "dev:vite": "node init && vite --port 5180",
+    "dev": "node init && concurrently \"npm run dev:vite\" \"wait-on http://localhost:5180 && electron .\"",
+    "build": "node init && vite build",
+    "start": "node init && vite build && electron .",
     "dist": "vite build && electron-builder --win"
   },
   "build": {
