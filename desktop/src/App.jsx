@@ -1825,6 +1825,21 @@ export default function App() {
                   <button type="button" onClick={() => setShowComposerEmoji(!showComposerEmoji)} className={`${theme.textSecondary} hover:opacity-80`} title="Emojis & GIFs"><Smile className="w-[18px] h-[18px]" /></button>
                 </div>
                 <button type="button" onClick={async () => { if (recording) { mediaRecorderRef.current?.stop(); setRecording(false); } else { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); const rec = new MediaRecorder(s); audioChunksRef.current = []; rec.ondataavailable = (ev) => ev.data.size && audioChunksRef.current.push(ev.data); rec.onstop = () => { s.getTracks().forEach((t) => t.stop()); const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' }); const f = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' }); setRecordedAudio({ file: f, url: URL.createObjectURL(blob) }); }; mediaRecorderRef.current = rec; rec.start(); setRecording(true); } }} className={`p-2.5 rounded-xl transition ${recording ? 'bg-rose-600 text-white animate-pulse' : `${theme.textSecondary} hover:bg-black/5`}`} title={recording ? 'Stop Recording' : 'Record Voice Note'}>{recording ? <Square className="w-5 h-5" /> : <Mic className="w-5 h-5" />}</button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !showSchedulePicker;
+                    setShowSchedulePicker(next);
+                    if (next) {
+                      const r = await chatAPI.getScheduled(activeChat._id).catch(() => ({ data: { scheduled: [] } }));
+                      setScheduledList(r.data?.scheduled || []);
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl transition ${showSchedulePicker ? 'bg-[#f1fa9c] text-[#181b15]' : `${theme.textSecondary} hover:bg-black/5`}`}
+                  title="Schedule Message (Send Later)"
+                >
+                  <Clock className="w-5 h-5" />
+                </button>
                 <button type="submit" className={`p-2.5 ${theme.accentBg} text-white rounded-xl transition`}><Send className="w-5 h-5" /></button>
               </form>
             )}

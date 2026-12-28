@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, Music, Dices, Link2, UserPlus, Trophy, ArrowRight, Film, HelpCircle, PenTool, Hash, Eraser, Maximize2, X } from 'lucide-react';
 import { chatAPI } from '../services/api';
 
@@ -22,7 +22,7 @@ const TRUTHS = [
 
 const DARES = [
   'Send a voice note singing your favorite chorus!',
-  'Change your mood status to "🕺 Dancing Queen" for 10 minutes!',
+  'Change your mood status to "ðŸ•º Dancing Queen" for 10 minutes!',
   'Send a funny selfie or sticker right now!',
   'Type your next 3 messages using only emojis!',
   'Compliment everyone in this chat in one sentence!',
@@ -33,24 +33,24 @@ const DARES = [
   'Talk in ALL CAPS for the next 3 messages!',
   'Share your funniest meme or create one in Meme Creator right now!',
   'Do 10 jumping jacks and send a voice note catching your breath!',
-  'Rate everyone’s vibe in this chat with 1 emoji each!',
+  'Rate everyoneâ€™s vibe in this chat with 1 emoji each!',
   'Rename your mood status to something ridiculous for 15 minutes!',
   'Send a tongue-twister voice note without messing up!',
 ];
 
 const CHARADES = [
-  { clue: '🦁👑🌅', answer: 'The Lion King' },
-  { clue: '🕷️🧑🕸️', answer: 'Spider-Man' },
-  { clue: '🚢❄️💔', answer: 'Titanic' },
-  { clue: '🧙‍♂️⚡🦉', answer: 'Harry Potter' },
-  { clue: '🦇🌃🃏', answer: 'The Dark Knight' },
-  { clue: '🤖🌍🚀', answer: 'WALL-E' },
-  { clue: '❄️👸⛄', answer: 'Frozen' },
-  { clue: '🦖🌴🚙', answer: 'Jurassic Park' },
-  { clue: '🐠🔍🌊', answer: 'Finding Nemo' },
-  { clue: '🏴‍☠️⚓🦜', answer: 'Pirates of the Caribbean' },
-  { clue: '🚀👨🏽‍🚀🪐', answer: 'Interstellar' },
-  { clue: '👻🚫🔫', answer: 'Ghostbusters' },
+  { clue: 'ðŸ¦ðŸ‘‘ðŸŒ…', answer: 'The Lion King' },
+  { clue: 'ðŸ•·ï¸ðŸ§‘ðŸ•¸ï¸', answer: 'Spider-Man' },
+  { clue: 'ðŸš¢â„ï¸ðŸ’”', answer: 'Titanic' },
+  { clue: 'ðŸ§™â€â™‚ï¸âš¡ðŸ¦‰', answer: 'Harry Potter' },
+  { clue: 'ðŸ¦‡ðŸŒƒðŸƒ', answer: 'The Dark Knight' },
+  { clue: 'ðŸ¤–ðŸŒðŸš€', answer: 'WALL-E' },
+  { clue: 'â„ï¸ðŸ‘¸â›„', answer: 'Frozen' },
+  { clue: 'ðŸ¦–ðŸŒ´ðŸš™', answer: 'Jurassic Park' },
+  { clue: 'ðŸ ðŸ”ðŸŒŠ', answer: 'Finding Nemo' },
+  { clue: 'ðŸ´â€â˜ ï¸âš“ðŸ¦œ', answer: 'Pirates of the Caribbean' },
+  { clue: 'ðŸš€ðŸ‘¨ðŸ½â€ðŸš€ðŸª', answer: 'Interstellar' },
+  { clue: 'ðŸ‘»ðŸš«ðŸ”«', answer: 'Ghostbusters' },
 ];
 
 const TRIVIA = [
@@ -167,7 +167,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           {partyGame.kind === 'bingo' && <><Hash className="w-4 h-4 text-[#f25c3b]" /> Channel Bingo</>}
         </span>
         <span className="px-2 py-0.5 rounded-full bg-[#f1fa9c] border border-[#1f281a] text-[10px] font-bold">
-          {players.length} Players · R{partyGame.round || 1}
+          {players.length} Players Â· R{partyGame.round || 1}
         </span>
       </div>
 
@@ -230,7 +230,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
         <div className="space-y-2.5">
           {/* Rolling Truth or Dare Wheel */}
           <div className="flex flex-col items-center py-1">
-            <div className="text-[#1f281a] text-xs font-black leading-none mb-0.5">▼</div>
+            <div className="text-[#1f281a] text-xs font-black leading-none mb-0.5">â–¼</div>
             <div
               className="relative w-32 h-32 rounded-full border-[3px] border-[#1f281a] shadow-md flex items-center justify-center overflow-hidden"
               style={{
@@ -267,7 +267,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] text-[#6c7065] uppercase font-bold">Current Turn · <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span></div>
+                <div className="text-[10px] text-[#6c7065] uppercase font-bold">Current Turn Â· <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span></div>
                 <div className="font-bold text-sm mt-0.5">{currentPlayer?.name || 'Anyone'}</div>
               </div>
               <div className="flex items-center gap-1">
@@ -374,7 +374,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           if (g === word.toLowerCase()) {
             setErrorTip('');
             const pts = picSec >= 40 ? 3 : picSec >= 20 ? 2 : 1;
-            act('guess_win', { points: pts, drawerId: currentPlayer?.id, banner: `🎨 Guessed "${word}" (+${pts} pts)!` });
+            act('guess_win', { points: pts, drawerId: currentPlayer?.id, banner: `ðŸŽ¨ Guessed "${word}" (+${pts} pts)!` });
           } else {
             act('guess_log', { word: raw });
           }
@@ -493,11 +493,11 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
             <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 flex items-center justify-between">
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#6c7065]">Last Number</div>
-                <div className="text-xl font-black text-[#f25c3b]">{partyGame.lastNumber || '—'}</div>
+                <div className="text-xl font-black text-[#f25c3b]">{partyGame.lastNumber || 'â€”'}</div>
               </div>
               <div className="flex items-center gap-1.5">
                 {hasBingo && (
-                  <button onClick={() => act('guess_win', { points: 5, banner: '🎉 BINGO! Winner (+5 pts)!' })} className="px-3 py-1.5 rounded-xl bg-[#f25c3b] text-white text-xs font-black animate-bounce">
+                  <button onClick={() => act('guess_win', { points: 5, banner: 'ðŸŽ‰ BINGO! Winner (+5 pts)!' })} className="px-3 py-1.5 rounded-xl bg-[#f25c3b] text-white text-xs font-black animate-bounce">
                     BINGO! (+5)
                   </button>
                 )}
@@ -534,9 +534,9 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
             setErrorTip('');
             setGuessInput('');
             setRevealed(false);
-            act('guess_win', { points: 1, banner: `🏆 Correct! "${partyGame.kind === 'emoji_charades' ? item.answer : item.a}" (+1)` });
+            act('guess_win', { points: 1, banner: `ðŸ† Correct! "${partyGame.kind === 'emoji_charades' ? item.answer : item.a}" (+1)` });
           } else {
-            setErrorTip('Wrong guess — try again!');
+            setErrorTip('Wrong guess â€” try again!');
           }
         };
         return (
@@ -577,7 +577,7 @@ export default function PartyGameCard({ chatId, messageId, partyGame, currentUse
           <div className="p-2.5 rounded-xl bg-[#f4f1ea] border border-[#1f281a]/20 flex items-center justify-between">
             <div>
               <div className="text-[10px] text-[#6c7065] uppercase font-bold">
-                Word Starting With · <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span>
+                Word Starting With Â· <span className={turnSec <= 5 ? 'text-rose-600' : 'text-[#f25c3b]'}>{turnSec}s</span>
               </div>
               <div className="text-xs font-bold mt-0.5">
                 Turn: {currentPlayer?.name || 'Anyone'}
